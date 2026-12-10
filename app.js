@@ -75,3 +75,38 @@ show=async function(m){
  if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
  if(s==='ringkasan_kas_kitab'&&admin){btn('Atur saldo awal',()=>form(m,'Saldo awal kas kitab',[uang('p_nominal',0),tanggal()],v=>{if(!confirm('Ubah saldo awal kas kitab?'))throw Error('Dibatalkan.');return rpc('atur_saldo_awal_kitab',v)}));btn('Atur stok awal',async()=>form(m,'Stok awal kitab',[['p_kitab_id','Kitab',await buku()],['p_jumlah','Jumlah awal','number',0],uang('p_harga_modal',7000)],v=>{if(!confirm('Ubah stok awal kitab?'))throw Error('Dibatalkan.');return rpc('atur_stok_awal_kitab',v)}));}
 };
+
+// Paket 3: tampilan, pengelolaan akun dan laporan individual.
+const style3=el('style',`#menu button{min-width:0;font-weight:600} #panel{min-width:0} #content{max-width:100%;overflow-x:auto} #tools{display:flex;flex-wrap:wrap;gap:4px} #msg{color:#175b32;overflow-wrap:anywhere} td{min-width:80px} .p3filter{margin:8px 0} @media print{.p3filter{display:none!important} #content{overflow:visible} td,th{min-width:0;overflow-wrap:anywhere} table{width:100%} }`);document.head.append(style3);
+const tableDasar=table;
+let kamus3={};
+const label3={santri_id:'Nama santri',kelas_id:'Kelas',semester_id:'Semester',mata_pelajaran_id:'Pelajaran',kitab_id:'Kitab',kategori_id:'Kategori',wali_kelas:'Wali kelas',pengajar_id:'Pengajar',petugas_id:'Petugas',role:'Hak akses',disetujui:'Persetujuan'};
+const uang3=/^(nominal|tagihan|dibayar|sisa_tagihan|saldo.*|harga.*|omzet.*|laba.*|total_pembelian|total_pemasukan|total_pengeluaran)$/i;
+function tampilan3(rows){return rows.map(r=>{const out={};for(const [k,v] of Object.entries(r)){if(['request_id','created_at','foto_url','id','riwayat_kelas_id','nilai_id','prestasi_id','absensi_id','tagihan_id'].includes(k))continue;if(k==='santri_id'&&r.nama_santri)continue;if(k==='kelas_id'&&r.nama_kelas)continue;let value=v;if(v!=null&&kamus3[k])value=kamus3[k][String(v)]??v;if(v!=null&&uang3.test(k)&&Number.isFinite(Number(v)))value=rupiah(v);if(typeof v==='boolean')value=v?'Ya':'Tidak';out[label3[k]||k.replaceAll('_',' ')]=value;}return out;});}
+table=function(rows){tableDasar(tampilan3(rows||[]));if(!rows?.length)return;const t=$('content').querySelector('table');if(!t)return;const search=el('input');search.className='p3filter';search.placeholder='Cari dalam daftar…';search.setAttribute('aria-label','Cari dalam daftar');search.oninput=()=>{for(const tr of Array.from(t.rows).slice(1))tr.hidden=!tr.textContent.toLowerCase().includes(search.value.toLowerCase())};$('content').prepend(search);};
+const show2=show;
+show=async function(m){
+ kamus3={};const p=profile;if(!p)return;
+ const sources=[['kelas','kelas_id','nama_kelas'],['semester','semester_id','nama'],['mata_pelajaran','mata_pelajaran_id','nama']];
+ if(p.disetujui&&ops.includes(p.role))sources.push(['santri','santri_id','nama_lengkap'],['kategori_kas','kategori_id','nama']);
+ if(p.disetujui&&p.role==='admin')sources.push(['kitab','kitab_id','nama'],['profiles','pengajar_id','nama_lengkap']);
+ await Promise.all(sources.map(async ([t,k,n])=>{try{kamus3[k]=Object.fromEntries((await read(t)).map(r=>[String(r.id),r[n]]));}catch(e){/* akses tetap mengikuti RLS */}}));
+ if(profile!==p)return;kamus3.wali_kelas=kamus3.pengajar_id;kamus3.petugas_id=kamus3.pengajar_id;
+ await show2(m);if(profile!==p||!p.disetujui||$('content').textContent==='Data gagal dimuat.')return;
+ const admin=p.role==='admin',s=m[1];
+ if(admin&&s==='profiles'){
+ const akun=async()=>opts((await read('profiles')).filter(r=>r.role!=='admin'),r=>r.nama_lengkap+' | '+r.role+' | '+(r.disetujui?'Aktif':'Menunggu'));
+ btn('Persetujuan akun',async()=>form(m,'Persetujuan akun',[['p_user_id','Akun',await akun()],['izin','Izin',[['ya','Setujui'],['tidak','Cabut persetujuan']]]],v=>{if(!confirm('Ubah persetujuan akun?'))throw Error('Dibatalkan');return rpc('atur_izin_akun',{p_user_id:v.p_user_id,p_disetujui:v.izin==='ya'})}));
+ btn('Atur jabatan',async()=>form(m,'Jabatan akun',[['p_user_id','Akun',await akun()],['p_role','Jabatan',['pengajar','bendahara','petugas_kitab','pengawas','wali_santri']]],v=>{if(!confirm('Ubah jabatan? Akun perlu disetujui kembali.'))throw Error('Dibatalkan');return rpc('atur_jabatan_akun',v)}));}
+ if(admin&&s==='santri')btn('Lepas hubungan wali',async()=>{const r=await read('wali_santri');const a=await read('profiles');form(m,'Lepas hubungan wali',[['p_hubungan_id','Hubungan',opts(r,x=>(kamus3.santri_id?.[x.santri_id]||x.santri_id)+' | '+(a.find(y=>y.id===x.wali_id)?.nama_lengkap||x.wali_id))]],v=>{if(!confirm('Lepas akses wali terhadap santri ini?'))throw Error('Dibatalkan');return rpc('putuskan_hubungan_wali',v)})});
+ if(admin&&s==='papan_informasi')btn('Atur status pengumuman',async()=>form(m,'Status pengumuman',[['p_id','Pengumuman',await choices('papan_informasi',r=>r.judul)],['aktif','Status',[['ya','Aktif'],['tidak','Nonaktif']]]],v=>rpc('atur_status_informasi',{p_id:v.p_id,p_aktif:v.aktif==='ya'})));
+ if(admin&&s==='laporan_nilai_rapor')btn('Atur bobot RH',async()=>action(m,'Bobot evaluasi (%)','atur_bobot_nilai',[['p_semester_id','Semester',await semester()],['p_bobot_evaluasi','Bobot RH (%)','number',40]]));
+ if(s==='laporan_kartu_prestasi'||s==='laporan_nilai_rapor')btn(s==='laporan_kartu_prestasi'?'Kartu prestasi per santri':'Cetak rapor per santri',async()=>{
+ const wali=p.role==='wali_santri';const rows=await(wali?rpc(m[3]):read(s));const list=new Map();for(const r of rows){const id=String(r.santri_id??r.riwayat_kelas_id)+'|'+r.semester_id;const nama=r.nama_santri||kamus3.santri_id?.[r.santri_id];if(nama)list.set(id,nama+' | '+(kamus3.semester_id?.[r.semester_id]||r.semester_id));}
+ if(!list.size)throw Error('Belum ada data individual. Gunakan Rapor per santri untuk data akademik pengajar.');
+ form(m,'Pilih laporan',[['id','Santri dan semester',Array.from(list)]],v=>{const rr=rows.filter(r=>String(r.santri_id??r.riwayat_kelas_id)+'|'+r.semester_id===v.id);$('heading').textContent=(s==='laporan_kartu_prestasi'?'Kartu prestasi':'Rapor')+' — '+list.get(v.id);table(rr.map(r=>s==='laporan_kartu_prestasi'?{Tanggal:r.tanggal,Pelajaran:kamus3.mata_pelajaran_id?.[r.mata_pelajaran_id]||r.mata_pelajaran_id,Materi:r.materi,Halaman:r.halaman,Hasil:r.hasil,Catatan:r.catatan}:{Pelajaran:kamus3.mata_pelajaran_id?.[r.mata_pelajaran_id]||r.mata_pelajaran_id,RH:r.rh,SMT:r.smt,NA:r.na,Catatan:r.catatan}));},true);});
+ $('panel').scrollIntoView({block:'start'});
+};
+const start2=start;start=async function(){await start2();if(profile&&!$('app').hidden){const p=$('actions').querySelector('p');if(p)p.textContent='EBOOK ALFALAH • Paket 3';}};
+// Perbarui label beranda juga pada sesi yang sudah berjalan.
+const p3=$('actions').querySelector('p');if(p3)p3.textContent='EBOOK ALFALAH • Paket 3';
