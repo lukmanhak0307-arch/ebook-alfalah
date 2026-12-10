@@ -29,3 +29,49 @@ if(source==='papan_informasi'&&admin)btn('Buat pengumuman',()=>action(m,'Pengumu
 if(source==='@lihat_pesan_pribadi'){btn('Kirim pesan',async()=>{const c=await rpc('daftar_kontak_komunikasi');if(!c.length)throw Error('Belum ada kontak terhubung');const request=crypto.randomUUID();form(m,'Kirim pesan',[['contact','Kontak',c.map((r,i)=>[String(i),r.nama_kontak+' | '+r.nama_santri])],['isi','Pesan','textarea']],v=>rpc('kirim_pesan',{p_penerima_id:c[Number(v.contact)].kontak_id,p_santri_id:c[Number(v.contact)].santri_id,p_isi_pesan:v.isi,p_request_id:request}))});for(const r of rows.filter(r=>r.penerima_id===profile.id&&!r.sudah_dibaca))btn('Tandai pesan '+r.pesan_id+' dibaca',async()=>{await rpc('tandai_pesan_dibaca',{p_pesan_id:r.pesan_id});await show(m)})}
 }catch(e){$('content').textContent='Data gagal dimuat.';msg(e.message)}}
 start().catch(e=>msg(e.message));
+
+// Paket 2: transaksi melalui RPC yang sudah tersedia.
+const showAkademik=show;
+const rupiah=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
+const uang=(k='p_nominal',awal)=>[k,'Nominal (Rp)','number',awal];
+const tanggal=()=>['p_tanggal','Tanggal','date',today()];
+const jumlah=()=>['p_jumlah','Jumlah kitab','number',1];
+const buku=()=>choices('kitab',r=>r.nama+' | '+rupiah(r.harga_jual));
+const aktifSantri=async()=>opts((await read('santri')).filter(r=>r.status==='aktif'),r=>r.nama_lengkap+' | '+r.nis);
+function transaksi(m,title,n,fields,receipt=false){
+ const request=crypto.randomUUID();
+ form(m,title,fields,async v=>{
+ for(const [k,l,t] of fields){if(t==='number'&&v[k]!=null&&(!Number.isSafeInteger(v[k])||v[k]<=0))throw Error(l+' harus bilangan bulat positif.');}
+ if(!confirm('Simpan transaksi ini? Periksa nominal dan pilihan terlebih dahulu.'))throw Error('Dibatalkan.');
+ const id=await rpc(n,{...v,p_request_id:request});
+ if(receipt){
+ $('tools').replaceChildren();$('heading').textContent='Kwitansi pembayaran';
+ $('content').replaceChildren(el('p','Nomor transaksi: '+id),el('p','Tanggal: '+v.p_tanggal),el('p','Jenis: '+title),el('p','Jumlah diterima: '+rupiah(v.p_nominal)),el('p','Petugas: '+profile.nama_lengkap));
+ for(const [k,l,t] of fields){if(k==='p_tagihan_id'&&Array.isArray(t))$('content').append(el('p','Tagihan: '+(t.find(x=>String(x[0])===String(v[k]))?.[1]||v[k])));}
+ btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));msg('Pembayaran berhasil disimpan.');
+ }else{await show(m);msg('Transaksi berhasil disimpan.');}
+ },true);
+}
+show=async function(m){
+ await showAkademik(m);
+ if(!profile?.disetujui||$('content').textContent==='Data gagal dimuat.')return;
+ const admin=profile.role==='admin',operasional=ops.includes(profile.role),s=m[1];
+ if(s==='status_syahriyah'&&operasional){
+ btn('Buat tagihan',async()=>action(m,'Tagihan syahriyah','buat_tagihan_syahriyah',[
+ ['p_santri_id','Santri',await aktifSantri()],['p_bulan','Bulan',Array.from({length:12},(_,i)=>[String(i+1),new Date(2026,i,1).toLocaleDateString('id-ID',{month:'long'})])],['p_tahun','Tahun','number',Number(today().slice(0,4))],uang('p_nominal',20000)]));
+ btn('Bayar syahriyah',async()=>{const [r,a]=await Promise.all([read('status_syahriyah'),read('tagihan_syahriyah')]);const names=await santri();const p=r.filter(x=>Number(x.sisa_tagihan)>0).map(x=>{const t=a.find(y=>String(y.santri_id)===String(x.santri_id)&&String(y.bulan)===String(x.bulan)&&String(y.tahun)===String(x.tahun));return [String(t?.id||x.tagihan_id||''),(x.nama_santri||names.find(y=>y[0]===String(x.santri_id))?.[1]||x.santri_id)+' | '+x.bulan+'/'+x.tahun+' | Sisa '+rupiah(x.sisa_tagihan)];}).filter(x=>x[0]);if(!p.length)throw Error('Tidak ada tagihan belum lunas yang ditemukan.');transaksi(m,'Syahriyah','bayar_syahriyah',[['p_tagihan_id','Tagihan',p],uang(),tanggal()],true)});
+ }
+ if(s==='status_tagihan_kegiatan'&&operasional){
+ if(admin){btn('Buat program kegiatan',async()=>action(m,'Program kegiatan','buat_program_tagihan',[['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(r=>[2,6,7,8].includes(Number(r.id))),r=>r.nama)],['p_semester_id','Semester',await semester()],['p_nama','Nama kegiatan'],uang()]));
+ const program=()=>choices('program_tagihan',r=>r.nama+' | '+rupiah(r.nominal_default));
+ btn('Tagihan per santri',async()=>action(m,'Tagihan kegiatan','buat_tagihan_kegiatan',[['p_program_id','Program',await program()],['p_santri_id','Santri',await aktifSantri()],['p_nominal','Nominal khusus (kosong = standar)','number',null,true]]));
+ btn('Tagihan massal',async()=>form(m,'Tagihan seluruh santri aktif',[['p_program_id','Program',await program()]],v=>{if(!confirm('Buat tagihan untuk seluruh santri aktif?'))throw Error('Dibatalkan.');return rpc('buat_tagihan_kegiatan_massal',v)}));}
+ btn('Bayar kegiatan',async()=>{const p=(await read('status_tagihan_kegiatan')).filter(r=>Number(r.sisa_tagihan)>0).map(r=>[String(r.tagihan_id),r.nama_santri+' | '+r.nama_kegiatan+' | Sisa '+rupiah(r.sisa_tagihan)]);if(!p.length)throw Error('Tidak ada tagihan belum lunas.');transaksi(m,'Pembayaran kegiatan','bayar_kegiatan',[['p_tagihan_id','Tagihan',p],uang(),tanggal()],true)});
+ }
+ if(s==='transaksi_kas'&&operasional){btn('Catat pemasukan / pengeluaran',async()=>transaksi(m,'Transaksi kas','catat_transaksi_kas',[tanggal(),['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(r=>Number(r.id)!==1),r=>r.jenis+' | '+r.nama)],['p_keterangan','Keterangan','textarea'],uang()]));
+ btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);$('heading').textContent='Bukti transaksi kas';table([{Nomor:x.id,Tanggal:x.tanggal,Jenis:x.jenis,Keterangan:x.keterangan,Nominal:rupiah(x.nominal)}]);},true)});}
+ if(s==='ringkasan_kas'&&operasional)btn('Laporan kas bulanan',async()=>{const r=await read('laporan_kas_bulanan');$('heading').textContent='Laporan kas bulanan';table(r)});
+ if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',await buku()],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
+ if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
+ if(s==='ringkasan_kas_kitab'&&admin){btn('Atur saldo awal',()=>form(m,'Saldo awal kas kitab',[uang('p_nominal',0),tanggal()],v=>{if(!confirm('Ubah saldo awal kas kitab?'))throw Error('Dibatalkan.');return rpc('atur_saldo_awal_kitab',v)}));btn('Atur stok awal',async()=>form(m,'Stok awal kitab',[['p_kitab_id','Kitab',await buku()],['p_jumlah','Jumlah awal','number',0],uang('p_harga_modal',7000)],v=>{if(!confirm('Ubah stok awal kitab?'))throw Error('Dibatalkan.');return rpc('atur_stok_awal_kitab',v)}));}
+};
