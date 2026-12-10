@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id), msg=t=>$('msg').textContent=t||'';
-const db=window.supabase.createClient('https://etsxvzyazrinfbjkaez.supabase.co','sb_publishable_PqHKlN0yBBERIYOST82cVQ_Ba7jZU0-');
+const db=window.supabase.createClient('https://etsxvzyazrinfnbjkaez.supabase.co','sb_publishable_PqHKlN0yBBERIYOST82cVQ_Ba7jZU0-');
 let profile, current;const el=(tag,text)=>{let e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const staff=['admin','pengajar'], ops=['admin','pengajar','bendahara'];
 const menus=[['Data Santri','santri',ops],['Data Kelas','kelas',ops],['Jadwal','jadwal_pembelajaran',['admin','pengajar','wali_santri']],['Absensi','laporan_absensi_harian',staff,'lihat_absensi_wali'],['Kartu Prestasi','laporan_kartu_prestasi',staff,'lihat_prestasi_wali'],['Nilai & Rapor','laporan_nilai_rapor',staff,'lihat_nilai_rapor_wali'],['Syahriyah','status_syahriyah',ops,'lihat_syahriyah_wali'],['Pembayaran Kegiatan','status_tagihan_kegiatan',ops,'lihat_tagihan_kegiatan_wali'],['Buku Kas','transaksi_kas',ops],['Ringkasan Kas','ringkasan_kas',ops],['Stok Kitab','laporan_stok_kitab',['admin']],['Penjualan Kitab','penjualan_kitab',['admin']],['Kas Kitab','ringkasan_kas_kitab',['admin']],['Informasi','papan_informasi',['*']],['Komunikasi','@lihat_pesan_pribadi',['*']],['Kelola Akun','profiles',['admin']]];
