@@ -1,5 +1,55 @@
 {
+  {
   "id": "./",
+  "name": "EBOOK ALFALAH",
+  "short_name": "ALFALAH",
+  "description": "Aplikasi Administrasi TPQ Muslimat NU Alfalah",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f0f6f2",
+  "theme_color": "#075525",
+  "icons": [
+    {
+      "src": "./icon-192-4.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512-4.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
+  "id": "./",
+  "name": "EBOOK ALFALAH",
+  "short_name": "ALFALAH",
+  "description": "Aplikasi Administrasi TPQ Muslimat NU Alfalah",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f0f6f2",
+  "theme_color": "#075525",
+  "icons": [
+    {
+      "src": "./icon-192-4.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512-4.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
   "name": "EBOOK ALFALAH",
   "short_name": "ALFALAH",
   "description": "Aplikasi Administrasi TPQ Muslimat NU Alfalah",
