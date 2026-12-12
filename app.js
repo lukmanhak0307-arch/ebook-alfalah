@@ -1040,3 +1040,62 @@ start=async function(){
 labelPaket4F();
 
 /* AKHIR PAKET 4F */
+/* PERBAIKAN SIMPAN PROFIL 4F */
+
+editProfil4F=async function(m){
+
+  const pengguna=await read('profiles');
+
+  form(m,'Pilih pengguna',[
+    ['id','Pengguna',opts(pengguna,r=>
+      r.nama_lengkap+' | '+r.role)]
+  ],async v=>{
+
+    const r=pengguna.find(x=>
+      String(x.id)===String(v.id));
+
+    if(!r)throw new Error(
+      'Pengguna tidak ditemukan');
+
+    setTimeout(()=>{
+
+      form(m,'Edit profil pengguna',[
+        ['nama','Nama lengkap',
+          'text',r.nama_lengkap],
+        ['hp','Nomor HP',
+          'tel',r.no_hp||'',true]
+      ],async x=>{
+
+        const nama=String(x.nama||'').trim();
+        const hp=String(x.hp||'').trim();
+
+        if(!nama)throw new Error(
+          'Nama wajib diisi');
+
+        await rpc('edit_profil_4f',{
+          p_user_id:r.id,
+          p_nama_lengkap:nama,
+          p_no_hp:hp||null
+        });
+
+        const cek=await query(
+          db.from('profiles')
+          .select('nama_lengkap,no_hp')
+          .eq('id',r.id).single()
+        );
+
+        if(cek.nama_lengkap!==nama ||
+          (cek.no_hp||'')!==hp){
+
+          throw new Error(
+            'Perubahan profil belum tersimpan');
+        }
+
+      });
+
+    },100);
+
+  },true);
+};
+
+/* AKHIR PERBAIKAN PROFIL 4F */
