@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -7,320 +8,239 @@
 <title>EBOOK ALFALAH</title>
 
 <link rel="manifest" href="./manifest.json?v=7">
-<link rel="icon" type="image/png" href="./icon-192-4.png">
+<link rel="icon" href="./icon-192-4.png">
 <link rel="apple-touch-icon" href="./icon-192-4.png">
 
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f3f7f3;color:#143c28;font:16px system-ui}
-header{background:#005522;color:white;padding:18px;border-bottom:4px solid #e5b83b;display:flex;align-items:center;gap:14px}
-header img{width:72px}
+[hidden]{display:none!important}
+
+body{
+margin:0;
+background:#edf4ef;
+color:#143c28;
+font:16px system-ui,sans-serif;
+}
+
+header{
+background:linear-gradient(135deg,#034522,#08783e);
+color:white;
+padding:18px;
+border-bottom:4px solid #d4af37;
+border-radius:0 0 18px 18px;
+display:flex;
+align-items:center;
+gap:14px;
+}
+
+header img{width:65px;flex-shrink:0}
 h1{font-size:23px;color:#ffdc65;margin:0}
-main{max-width:1000px;margin:auto;padding:16px}
-section{background:white;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px #0001}
-input,select,textarea,button{font:inherit;padding:12px;border-radius:9px;border:1px solid #b8cbbd;max-width:100%}
-input,select,textarea{width:100%;margin:6px 0 12px}
-button{background:#00843d;color:white;cursor:pointer;border:0;margin:4px}
+h2{color:#075525;font-size:23px}
+
+main{
+max-width:1100px;
+margin:auto;
+padding:12px;
+min-width:0;
+}
+
+section{
+background:white;
+border-radius:18px;
+padding:16px;
+margin-bottom:16px;
+border:1px solid #dce8df;
+box-shadow:0 4px 16px #003b1510;
+min-width:0;
+}
+
+input,select,textarea,button{
+font:inherit;
+padding:12px;
+border-radius:12px;
+border:1px solid #b8cbbd;
+max-width:100%;
+}
+
+input,select,textarea{
+width:100%;
+margin:6px 0 12px;
+min-width:0;
+}
+
+button{
+background:#00843d;
+color:white;
+cursor:pointer;
+border:0;
+margin:4px;
+font-weight:600;
+overflow-wrap:anywhere;
+}
+
 button:disabled{opacity:.5}
 label{display:block}
-#menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-#menu button{min-height:65px;background:white;color:#005522;border:1px solid #d5b54c}
-#login{text-align:center;max-width:430px;margin:20px auto}
-#login img{width:145px}
+
+#menu{
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:10px;
+}
+
+#menu button{
+min-height:70px;
+min-width:0;
+margin:0;
+font-size:15px;
+font-weight:700;
+border-radius:14px;
+background:linear-gradient(145deg,#fff,#f0f7f2);
+border:1px solid #c8ad52;
+color:#075525;
+}
+
+#login{
+text-align:center;
+max-width:430px;
+margin:20px auto;
+}
+
+#login img{width:130px}
 #login label{text-align:left}
-.scroll{overflow:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left;white-space:pre-wrap}
-th{background:#e3efe5}
-#msg{white-space:pre-wrap;color:#a12b21}
+#login button{width:100%;margin:8px 0}
+
+#who{
+display:block;
+overflow-wrap:anywhere;
+}
+
+#tools{
+display:flex;
+flex-wrap:wrap;
+gap:5px;
+margin-bottom:12px;
+}
+
+#tools button{
+flex:1 1 135px;
+margin:0;
+}
+
+#panel,#content{
+min-width:0;
+max-width:100%;
+}
+
+.scroll{overflow-x:auto}
+
+table{
+border-collapse:collapse;
+width:100%;
+font-size:14px;
+}
+
+td,th{
+padding:10px 9px;
+border-bottom:1px solid #ddd;
+text-align:left;
+white-space:pre-wrap;
+}
+
+th{
+background:#e1eee5;
+color:#075525;
+}
+
+tbody tr:nth-child(even){
+background:#f5f9f6;
+}
+
+#msg{
+white-space:pre-wrap;
+overflow-wrap:anywhere;
+color:#a12b21;
+}
+
 #kop{display:none}
+
+@media screen and (min-width:800px){
+#menu{
+grid-template-columns:repeat(4,minmax(0,1fr));
+}
+}
+
+@media screen and (max-width:600px){
+main{padding:10px}
+section{padding:14px}
+header img{width:55px}
+h1{font-size:21px}
+h2{font-size:21px}
+input,select,textarea{font-size:16px}
+}
+
+@page{
+size:A4;
+margin:12mm;
+}
+
 @media print{
-header,#menu,#actions,#msg,#login,.noprint{display:none!important}
-#kop{display:flex;align-items:center;justify-content:space-between;text-align:right;border-bottom:4px double #005522;padding-bottom:10px}
-#kop img{width:90px}
-body,section{background:white;box-shadow:none}
-main{padding:0}
-td,th{font-size:10px;padding:4px}
-}
-</style><style>
-body {
-  background: #edf4ef;
+header,#menu,#actions,#msg,#login,
+#tools,.noprint,.p3filter{
+display:none!important;
 }
 
-header {
-  background: linear-gradient(135deg,#034522,#08783e);
-  border-bottom: 4px solid #d4af37;
-  border-radius: 0 0 18px 18px;
+#kop{
+display:flex;
+align-items:center;
+gap:15px;
+text-align:center;
+border-bottom:4px double #075525;
+padding-bottom:12px;
+margin-bottom:18px;
 }
 
-section {
-  border-radius: 18px;
-  border: 1px solid #dce8df;
-  box-shadow: 0 4px 16px #003b1510;
+#kop img{width:75px}
+#kop div{flex:1}
+
+body,section{
+background:white;
+color:black;
+box-shadow:none;
+border:0;
 }
 
-#menu {
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 10px;
+main,section{
+padding:0;
+margin:0;
+max-width:none;
 }
 
-#menu button {
-  min-height: 78px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  border-radius: 14px;
-  background: linear-gradient(145deg,#ffffff,#f0f7f2);
-  border: 1px solid #c8ad52;
-  color: #075525;
+#content,.scroll{
+overflow:visible!important;
 }
 
-button {
-  border-radius: 12px;
-  font-weight: 600;
+h2{
+text-align:center;
+font-size:17pt;
+color:black;
 }
 
-input,select,textarea {
-  border-radius: 12px;
+table{
+width:100%;
+font-size:10pt;
 }
 
-h2 {
-  color: #075525;
-  font-size: 23px;
+td,th{
+font-size:10pt;
+padding:6px 4px;
+min-width:0!important;
+overflow-wrap:anywhere;
 }
 
-.scroll {
-  overflow-x: auto;
-}
-
-th {
-  background: #e1eee5;
-  color: #075525;
-}
-
-td,th {
-  padding: 12px 9px;
-}
-
-tbody tr:nth-child(even) {
-  background: #f5f9f6;
-}
-
-@media screen and (max-width:600px) {
-  main {
-    padding: 10px;
-  }
-
-  section {
-    padding: 15px;
-  }
-
-  header img {
-    width: 60px;
-  }
-
-  h1 {
-    font-size: 21px;
-  }
-}
-
-@media print {
-  section {
-    border: 0;
-    box-shadow: none;
-  }
-
-  td,th {
-    padding: 4px;
-  }
-}
-</style><style>
-body {
-  background: #edf4ef;
-}
-
-header {
-  background: linear-gradient(135deg,#034522,#08783e);
-  border-bottom: 4px solid #d4af37;
-  border-radius: 0 0 18px 18px;
-}
-
-section {
-  border-radius: 18px;
-  border: 1px solid #dce8df;
-  box-shadow: 0 4px 16px #003b1510;
-}
-
-#menu {
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 10px;
-}
-
-#menu button {
-  min-height: 78px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  border-radius: 14px;
-  background: linear-gradient(145deg,#ffffff,#f0f7f2);
-  border: 1px solid #c8ad52;
-  color: #075525;
-}
-
-button {
-  border-radius: 12px;
-  font-weight: 600;
-}
-
-input,select,textarea {
-  border-radius: 12px;
-}
-
-h2 {
-  color: #075525;
-  font-size: 23px;
-}
-
-.scroll {
-  overflow-x: auto;
-}
-
-th {
-  background: #e1eee5;
-  color: #075525;
-}
-
-td,th {
-  padding: 12px 9px;
-}
-
-tbody tr:nth-child(even) {
-  background: #f5f9f6;
-}
-
-@media screen and (max-width:600px) {
-  main {
-    padding: 10px;
-  }
-
-  section {
-    padding: 15px;
-  }
-
-  header img {
-    width: 60px;
-  }
-
-  h1 {
-    font-size: 21px;
-  }
-}
-
-@media print {
-  section {
-    border: 0;
-    box-shadow: none;
-  }
-
-  td,th {
-    padding: 4px;
-  }
+thead{display:table-header-group}
+tr{break-inside:avoid}
 }
 </style>
-  
-  <style>
-body {
-  background: #edf4ef;
-}
-
-header {
-  background: linear-gradient(135deg,#034522,#08783e);
-  border-bottom: 4px solid #d4af37;
-  border-radius: 0 0 18px 18px;
-}
-
-section {
-  border-radius: 18px;
-  border: 1px solid #dce8df;
-  box-shadow: 0 4px 16px #003b1510;
-}
-
-#menu {
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 10px;
-}
-
-#menu button {
-  min-height: 78px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  border-radius: 14px;
-  background: linear-gradient(145deg,#ffffff,#f0f7f2);
-  border: 1px solid #c8ad52;
-  color: #075525;
-}
-
-button {
-  border-radius: 12px;
-  font-weight: 600;
-}
-
-input,select,textarea {
-  border-radius: 12px;
-}
-
-h2 {
-  color: #075525;
-  font-size: 23px;
-}
-
-.scroll {
-  overflow-x: auto;
-}
-
-th {
-  background: #e1eee5;
-  color: #075525;
-}
-
-td,th {
-  padding: 12px 9px;
-}
-
-tbody tr:nth-child(even) {
-  background: #f5f9f6;
-}
-
-@media screen and (max-width:600px) {
-  main {
-    padding: 10px;
-  }
-
-  section {
-    padding: 15px;
-  }
-
-  header img {
-    width: 60px;
-  }
-
-  h1 {
-    font-size: 21px;
-  }
-}
-
-@media print {
-  section {
-    border: 0;
-    box-shadow: none;
-  }
-
-  td,th {
-    padding: 4px;
-  }
-}
-  </style>
 </head>
 
 <body>
@@ -346,13 +266,18 @@ TPQ Muslimat NU Alfalah<br>
 </label>
 
 <label>Password
-<input id="password" type="password" required autocomplete="current-password">
+<input id="password" type="password"
+required autocomplete="current-password">
 </label>
 
 <button>Masuk</button>
 </form>
 
-<small>Gunakan akun Supabase yang sudah terdaftar. Nomor HP hanya berfungsi jika akun autentikasi menggunakan nomor HP.</small>
+<small>
+Gunakan akun yang sudah terdaftar.
+Nomor HP hanya berfungsi jika akun autentikasi
+menggunakan nomor HP.
+</small>
 </section>
 
 <div id="app" hidden>
@@ -360,11 +285,12 @@ TPQ Muslimat NU Alfalah<br>
 <section id="actions">
 <b id="who"></b>
 <button id="logout">Keluar</button>
-<p>Versi uji integrasi • Pilih menu</p>
+<p>EBOOK ALFALAH • Pilih menu</p>
 <div id="menu"></div>
 </section>
 
 <section id="panel">
+
 <div id="kop">
 <img src="logo.png" alt="Logo Alfalah">
 <div>
@@ -378,27 +304,25 @@ Kecamatan Warureja Kabupaten Tegal
 <h2 id="heading">Beranda</h2>
 <div id="tools" class="noprint"></div>
 <div id="content" class="scroll"></div>
-</section>
 
+</section>
 </div>
 
 <p id="msg" role="status"></p>
+
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js"></script>
+<script src="app.js?v=4a1"></script>
 
 <script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('./sw.js')
-      .then(function () {
-        console.log('Service Worker aktif');
-      })
-      .catch(function (error) {
-        console.error('Service Worker gagal:', error);
-      });
-  });
+if('serviceWorker' in navigator){
+window.addEventListener('load',function(){
+navigator.serviceWorker.register('./sw.js')
+.catch(function(error){
+console.error('Service Worker gagal:',error);
+});
+});
 }
 </script>
 
