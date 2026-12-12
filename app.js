@@ -110,3 +110,214 @@ show=async function(m){
 const start2=start;start=async function(){await start2();if(profile&&!$('app').hidden){const p=$('actions').querySelector('p');if(p)p.textContent='EBOOK ALFALAH • Paket 3';}};
 // Perbarui label beranda juga pada sesi yang sudah berjalan.
 const p3=$('actions').querySelector('p');if(p3)p3.textContent='EBOOK ALFALAH • Paket 3';
+
+// PAKET 4B - BIODATA DAN FOTO SANTRI
+
+const fields4b = [
+['nis','NIS','text'],
+['nama_lengkap','Nama lengkap','text'],
+['jenis_kelamin','Jenis kelamin','text'],
+['tempat_lahir','Tempat lahir','text'],
+['tanggal_lahir','Tanggal lahir','date'],
+['alamat','Alamat santri','text'],
+['dukuh','Dukuh','text'],
+['desa','Desa','text'],
+['kecamatan','Kecamatan','text'],
+['kabupaten','Kabupaten','text'],
+['anak_ke','Anak ke','number'],
+['status_dalam_keluarga','Status dalam keluarga','text'],
+['kelas_saat_masuk','Kelas saat masuk','text'],
+['tanggal_masuk','Tanggal masuk TPQ','date'],
+['tahun_masuk','Tahun masuk','number'],
+['asal_tpq','Asal TPQ','text'],
+['nama_ayah','Nama ayah','text'],
+['pekerjaan_ayah','Pekerjaan ayah','text'],
+['nama_ibu','Nama ibu','text'],
+['pekerjaan_ibu','Pekerjaan ibu','text'],
+['alamat_orang_tua','Alamat orang tua','text'],
+['dukuh_orang_tua','Dukuh orang tua','text'],
+['desa_orang_tua','Desa orang tua','text'],
+['kecamatan_orang_tua','Kecamatan orang tua','text'],
+['kabupaten_orang_tua','Kabupaten orang tua','text'],
+['nama_wali','Nama wali','text'],
+['pekerjaan_wali','Pekerjaan wali','text'],
+['alamat_wali','Alamat wali','text'],
+['dukuh_wali','Dukuh wali','text'],
+['desa_wali','Desa wali','text'],
+['kecamatan_wali','Kecamatan wali','text'],
+['kabupaten_wali','Kabupaten wali','text'],
+['no_hp_wali','Nomor HP wali','tel']
+];
+
+biodata=function(r={}){
+return fields4b.map(([k,l,t])=>[
+k,l,t,r[k]??'',!['nis','nama_lengkap'].includes(k)
+]);
+};
+
+function tanggal4b(v){
+if(!v)return '-';
+return new Date(v+'T00:00:00')
+.toLocaleDateString('id-ID',{
+day:'numeric',month:'long',year:'numeric'
+});
+}
+
+async function pilihSantri4b(m,j,fn){
+const daftar=await santri();
+form(m,j,[['id','Pilih santri',daftar]],
+async v=>{
+const r=await query(db.from('santri')
+.select('*').eq('id',v.id).single());
+await fn(r);
+},true);
+}
+
+async function detail4b(m,r){
+$('heading').textContent='Keterangan Diri Santri';
+$('tools').replaceChildren();
+$('content').replaceChildren();
+
+if(r.foto_url&&profile.role==='admin'){
+const {data,error}=await db.storage
+.from('foto-santri')
+.createSignedUrl(r.foto_url,300);
+
+if(!error&&data){
+const img=el('img');
+img.src=data.signedUrl;
+img.alt='Pasfoto santri';
+img.style.cssText=
+'width:113px;height:151px;object-fit:cover;display:block;margin:12px auto';
+$('content').append(img);
+}
+}
+
+const t=el('table');
+for(const [k,l,ti] of fields4b){
+const tr=el('tr');
+tr.append(el('td',l),
+el('td',ti==='date'?tanggal4b(r[k]):r[k]??'-'));
+t.append(tr);
+}
+$('content').append(t);
+
+const tr=el('tr');
+tr.append(el('td','Status santri'),
+el('td',r.status||'-'));
+t.append(tr);
+
+btn('Cetak / Simpan PDF',()=>window.print());
+btn('Kembali',()=>show(m));
+}
+
+async function foto4b(m,r){
+$('heading').textContent='Upload Foto Santri';
+$('tools').replaceChildren();
+$('content').replaceChildren();
+
+$('content').append(el('h3',r.nama_lengkap));
+$('content').append(el('p',
+'Format JPG, JPEG atau PNG. Maksimal 200 KB.'));
+
+const f=el('input');
+f.type='file';
+f.accept='image/jpeg,image/png';
+$('content').append(f);
+
+function validasi(){
+const file=f.files[0];
+if(!file)throw Error('Pilih foto terlebih dahulu.');
+if(file.size>200000)
+throw Error('Upload ditolak! Foto melebihi 200 KB.');
+if(!['image/jpeg','image/png'].includes(file.type))
+throw Error('Format foto tidak didukung.');
+return file;
+}
+
+f.onchange=()=>{
+try{
+validasi();
+msg('Ukuran foto memenuhi ketentuan.');
+}catch(e){
+f.value='';
+msg(e.message);
+}
+};
+
+btn('Simpan foto',async()=>{
+const file=validasi();
+const ext=file.type==='image/png'?'png':'jpg';
+const path=r.id+'/'+crypto.randomUUID()+'.'+ext;
+const bucket=db.storage.from('foto-santri');
+
+await query(bucket.upload(path,file,{
+contentType:file.type,
+upsert:false
+}));
+
+try{
+await query(db.from('santri')
+.update({foto_url:path})
+.eq('id',r.id).select('id').single());
+}catch(e){
+await bucket.remove([path]);
+throw e;
+}
+
+if(r.foto_url&&r.foto_url.startsWith(r.id+'/')){
+const {error}=await bucket.remove([r.foto_url]);
+if(error){
+msg('Foto baru tersimpan, tetapi foto lama belum terhapus.');
+return;
+}
+}
+
+await show(m);
+msg('Foto santri berhasil disimpan.');
+});
+
+btn('Kembali',()=>show(m));
+}
+
+const show4bLama=show;
+
+show=async function(m){
+await show4bLama(m);
+
+if(!profile||!profile.disetujui||m[1]!=='santri')
+return;
+
+const rows=await read('santri');
+
+const ringkas=rows.map(r=>({
+NIS:r.nis,
+'Nama lengkap':r.nama_lengkap,
+Kelas:kamus3.kelas_id?.[r.kelas_id]||'-',
+Status:r.status
+}));
+
+table(ringkas);
+
+btn('Detail biodata',()=>pilihSantri4b(
+m,'Detail biodata',r=>detail4b(m,r)));
+
+btn('Cetak biodata santri',()=>pilihSantri4b(
+m,'Cetak biodata',r=>detail4b(m,r)));
+
+if(profile.role==='admin'){
+btn('Upload / Ganti foto',()=>pilihSantri4b(
+m,'Pilih santri',r=>foto4b(m,r)));
+}
+
+for(const b of $('tools').querySelectorAll('button')){
+if(b.textContent.trim()==='Cetak / Simpan PDF'){
+b.textContent='Cetak daftar santri';
+b.onclick=()=>window.print();
+}
+}
+};
+
+const label4b=$('actions').querySelector('p');
+if(label4b)label4b.textContent=
+'EBOOK ALFALAH • Paket 4B';
