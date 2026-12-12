@@ -816,3 +816,227 @@ document.head.appendChild(styleJam4E);
 
 /* AKHIR PERBAIKAN WAKTU 4E */
 styleJam4E.remove();
+/* PAKET 4F - PROFIL DAN IDENTITAS PETUGAS */
+
+async function editProfil4F(m){
+  const pengguna=await read('profiles');
+
+  form(m,'Pilih pengguna',[
+    ['id','Pengguna',opts(pengguna,r=>
+      r.nama_lengkap+' | '+r.role)]
+  ],async v=>{
+
+    const r=pengguna.find(x=>
+      String(x.id)===String(v.id));
+
+    form(m,'Edit profil pengguna',[
+      ['nama','Nama lengkap',
+        'text',r.nama_lengkap],
+      ['hp','Nomor HP',
+        'tel',r.no_hp||'',true]
+    ],async x=>{
+
+      await rpc('edit_profil_4f',{
+        p_user_id:r.id,
+        p_nama_lengkap:x.nama,
+        p_no_hp:x.hp||null
+      });
+
+    });
+
+  },true);
+}
+
+let namaPetugas4F={};
+let namaWaliKelas4F={};
+
+async function muatNama4F(){
+
+  namaPetugas4F={};
+  namaWaliKelas4F={};
+
+  if(!profile)return;
+
+  const wali=await rpc(
+    'daftar_wali_kelas_4f',{});
+
+  wali.forEach(r=>{
+    namaWaliKelas4F[String(r.kelas_id)]
+      =r.nama_wali_kelas;
+  });
+
+  if(profile.disetujui &&
+    ['admin','pengajar','bendahara']
+    .includes(profile.role)){
+
+    const petugas=await rpc(
+      'daftar_petugas_4f',{});
+
+    petugas.forEach(r=>{
+      namaPetugas4F[r.id]=r.nama_lengkap;
+    });
+  }
+}
+
+const tableLama4F=table;
+
+table=function(rows){
+
+  if(!Array.isArray(rows))
+    return tableLama4F(rows);
+
+  const hasil=rows.map(r=>{
+
+    const x={...r};
+
+    for(const k of [
+      'petugas_id',
+      'pengajar_id',
+      'wali_kelas',
+      'dibuat_oleh',
+      'Petugas',
+      'Pengajar'
+    ]){
+
+      if(x[k]!=null){
+
+        const nama=namaPetugas4F[x[k]];
+
+        if(nama)x[k]=nama;
+
+        else if(/^[0-9a-f]{8}-[0-9a-f]{4}-/i
+          .test(String(x[k]))){
+
+          x[k]='Nama belum tersedia';
+        }
+      }
+    }
+
+    if('sudah_dibaca' in x){
+
+      x['Status pesan']=
+        x.sudah_dibaca
+        ?'Sudah Dibaca'
+        :'Belum Dibaca';
+
+      delete x.sudah_dibaca;
+    }
+
+    return x;
+  });
+
+  return tableLama4F(hasil);
+};
+
+function rapikanIdentitas4F(){
+
+  const content=$('content');
+
+  if(!content)return;
+
+  const info=content.querySelector(
+    '.identitas4E');
+
+  if(info){
+
+    const baris=[...info.querySelectorAll('p')];
+
+    const kelasBaris=baris.find(p=>
+      p.textContent.startsWith('Kelas :'));
+
+    const waliBaris=baris.find(p=>
+      p.textContent.startsWith('Wali Kelas :'));
+
+    if(kelasBaris && waliBaris){
+
+      const namaKelas=kelasBaris.textContent
+        .split(':').slice(1).join(':').trim();
+
+      const data=kamus3.kelas_id||{};
+
+      const id=Object.keys(data).find(k=>
+        String(data[k])
+        .replace(/^Kelas\s+/i,'').trim()
+        ===namaKelas);
+
+      if(id && namaWaliKelas4F[id]){
+
+        const teks='Wali Kelas : '
+          +namaWaliKelas4F[id];
+
+        if(waliBaris.textContent!==teks)
+          waliBaris.textContent=teks;
+      }
+    }
+  }
+
+  content.querySelectorAll('td,p')
+  .forEach(e=>{
+
+    const teks=e.textContent;
+
+    if(e.children.length)return;
+
+    const baru=teks.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      id=>namaPetugas4F[id]||id
+    );
+
+    if(baru!==teks)e.textContent=baru;
+  });
+}
+
+const observer4F=new MutationObserver(
+  rapikanIdentitas4F
+);
+
+observer4F.observe($('content'),{
+  childList:true,
+  subtree:true
+});
+
+window.addEventListener(
+  'beforeprint',rapikanIdentitas4F
+);
+
+const showLama4F=show;
+
+show=async function(m){
+
+  try{
+    await muatNama4F();
+  }catch(e){
+    console.warn('Identitas 4F:',e.message);
+  }
+
+  await showLama4F(m);
+
+  if(profile?.role==='admin'
+    &&profile.disetujui
+    &&m[1]==='profiles'){
+
+    btn('Edit profil pengguna',
+      ()=>editProfil4F(m));
+  }
+
+  rapikanIdentitas4F();
+};
+
+function labelPaket4F(){
+
+  const p=$('actions').querySelector('p');
+
+  if(p)p.textContent=
+    'EBOOK ALFALAH • Paket 4F';
+}
+
+const startLama4F=start;
+
+start=async function(){
+  await startLama4F();
+  labelPaket4F();
+};
+
+labelPaket4F();
+
+/* AKHIR PAKET 4F */
