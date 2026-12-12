@@ -1383,3 +1383,182 @@ if(label)label.textContent=
 })();
 
 /* AKHIR PAKET 4G */
+/* PAKET 4H - ADMINISTRASI KEUANGAN */
+
+function tanggal4H(v){
+  if(!v)return '-';
+
+  const d=new Date(v+'T00:00:00+07:00');
+
+  if(isNaN(d.getTime()))return v;
+
+  return d.toLocaleDateString('id-ID',{
+    day:'numeric',
+    month:'long',
+    year:'numeric',
+    timeZone:'Asia/Jakarta'
+  });
+}
+
+async function cetakKwitansi4H(m,r){
+
+  $('heading').textContent='KWITANSI PEMBAYARAN';
+  $('content').replaceChildren();
+  $('tools').replaceChildren();
+
+  let namaSantri='-';
+
+  if(r.santri_id){
+    const s=await query(
+      db.from('santri')
+      .select('nama_lengkap')
+      .eq('id',r.santri_id)
+      .maybeSingle()
+    );
+
+    namaSantri=s?.nama_lengkap||'-';
+  }
+
+  const isi=el('div');
+  isi.className='kwitansi4H';
+
+  const data=[
+    ['Nomor kwitansi',r.nomor_kwitansi||'-'],
+    ['Tanggal',tanggal4H(r.tanggal)],
+    ['Nama santri',namaSantri],
+    ['Pembayaran',r.keterangan||'-'],
+    ['Jumlah',rupiah(r.nominal)]
+  ];
+
+  data.forEach(([k,v])=>{
+    const baris=el('div');
+    baris.className='baris4H';
+    baris.append(
+      el('span',k),
+      el('strong',': '+v)
+    );
+    isi.append(baris);
+  });
+
+  const petugas=el('div');
+  petugas.className='ttd4H';
+
+  petugas.append(
+    el('div','Petugas Penerima')
+  );
+
+  const ruang=el('div');
+  ruang.style.height='70px';
+  petugas.append(ruang);
+
+  petugas.append(
+    el('strong',
+      namaPetugas4F[r.petugas_id]
+      ||'Nama belum tersedia')
+  );
+
+  isi.append(petugas);
+  $('content').append(isi);
+
+  btn('Cetak / Simpan PDF',
+    ()=>window.print());
+
+  btn('Kembali',()=>show(m));
+}
+
+async function pilihKwitansi4H(m){
+
+  const data=await query(
+    db.from('transaksi_kas')
+    .select('*')
+    .not('nomor_kwitansi','is',null)
+    .order('nomor_kwitansi',{
+      ascending:false
+    })
+    .limit(1000)
+  );
+
+  if(!data.length)
+    throw new Error('Belum ada kwitansi');
+
+  form(m,'Pilih kwitansi pembayaran',[
+    ['id','Nomor kwitansi',
+      opts(data,r=>
+        r.nomor_kwitansi+' | '+
+        r.keterangan+' | '+
+        rupiah(r.nominal))]
+  ],async v=>{
+
+    const r=data.find(x=>
+      String(x.id)===String(v.id));
+
+    if(!r)
+      throw new Error('Kwitansi tidak ditemukan');
+
+    await cetakKwitansi4H(m,r);
+
+  },true);
+}
+
+const showLama4H=show;
+
+show=async function(m){
+
+  await showLama4H(m);
+
+  if(profile?.disetujui &&
+    ['admin','pengajar','bendahara']
+    .includes(profile.role) &&
+    [
+      'transaksi_kas',
+      'status_syahriyah',
+      'status_tagihan_kegiatan'
+    ].includes(m[1])){
+
+    btn('Cetak ulang kwitansi',
+      ()=>pilihKwitansi4H(m));
+  }
+};
+
+const style4H=document.createElement('style');
+
+style4H.textContent=`
+.kwitansi4H{
+  padding:12px;
+  line-height:1.8;
+}
+.baris4H{
+  display:grid;
+  grid-template-columns:130px 1fr;
+  gap:6px;
+  margin:8px 0;
+}
+.ttd4H{
+  margin:30px 0 15px auto;
+  width:240px;
+  max-width:100%;
+  text-align:center;
+  break-inside:avoid;
+}
+@media print{
+  .kwitansi4H{
+    font-size:12pt;
+    padding:15px 0;
+  }
+  .baris4H{
+    grid-template-columns:150px 1fr;
+  }
+  #content table{
+    font-size:11pt;
+  }
+}
+`;
+
+document.head.appendChild(style4H);
+
+const label4H=$('actions').querySelector('p');
+
+if(label4H)label4H.textContent=
+  'EBOOK ALFALAH • Paket 4H';
+
+/* AKHIR PAKET 4H */
