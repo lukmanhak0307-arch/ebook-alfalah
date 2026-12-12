@@ -1099,3 +1099,108 @@ editProfil4F=async function(m){
 };
 
 /* AKHIR PERBAIKAN PROFIL 4F */
+/* FORMULIR LANGSUNG PROFIL 4F */
+
+editProfil4F=async function(m){
+
+  const pengguna=await read('profiles');
+
+  $('heading').textContent='Edit Profil Pengguna';
+  $('tools').replaceChildren();
+  $('content').replaceChildren();
+
+  const pilih=el('select');
+  const nama=el('input');
+  const hp=el('input');
+
+  nama.type='text';
+  nama.placeholder='Nama lengkap';
+
+  hp.type='tel';
+  hp.placeholder='Nomor HP';
+
+  pilih.append(
+    new Option('-- Pilih pengguna --','')
+  );
+
+  pengguna.forEach(r=>{
+    pilih.append(new Option(
+      r.nama_lengkap+' | '+r.role,r.id
+    ));
+  });
+
+  pilih.onchange=()=>{
+    const r=pengguna.find(
+      x=>String(x.id)===pilih.value
+    );
+
+    nama.value=r?.nama_lengkap||'';
+    hp.value=r?.no_hp||'';
+  };
+
+  const content=$('content');
+
+  content.append(
+    el('p','Pengguna'),
+    pilih,
+    el('p','Nama lengkap'),
+    nama,
+    el('p','Nomor HP'),
+    hp
+  );
+
+  const tombol=el('div');
+  tombol.style.marginTop='16px';
+
+  content.append(tombol);
+
+  btn('Simpan',async()=>{
+
+    const id=pilih.value;
+    const namaBaru=nama.value.trim();
+    const hpBaru=hp.value.trim();
+
+    if(!id)throw new Error(
+      'Pilih pengguna terlebih dahulu');
+
+    if(!namaBaru)throw new Error(
+      'Nama lengkap wajib diisi');
+
+    await rpc('edit_profil_4f',{
+      p_user_id:id,
+      p_nama_lengkap:namaBaru,
+      p_no_hp:hpBaru||null
+    });
+
+    const cek=await query(
+      db.from('profiles')
+      .select('nama_lengkap,no_hp')
+      .eq('id',id).single()
+    );
+
+    if(cek.nama_lengkap!==namaBaru ||
+      (cek.no_hp||'')!==hpBaru){
+
+      throw new Error(
+        'Profil belum berhasil diperbarui');
+    }
+
+    await show(m);
+
+    msg('Profil berhasil disimpan: '+namaBaru);
+
+  },tombol);
+
+  btn('Batal',()=>show(m),tombol);
+
+  content.scrollIntoView({
+    behavior:'smooth'
+  });
+};
+
+const label4F3=$('actions').querySelector('p');
+
+if(label4F3)label4F3.textContent=
+  'EBOOK ALFALAH • Paket 4F3';
+
+/* AKHIR FORMULIR LANGSUNG PROFIL 4F */
