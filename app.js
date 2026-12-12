@@ -815,3 +815,4 @@ styleJam4E.textContent=`
 document.head.appendChild(styleJam4E);
 
 /* AKHIR PERBAIKAN WAKTU 4E */
+styleJam4E.remove();
