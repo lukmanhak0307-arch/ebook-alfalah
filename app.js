@@ -465,3 +465,95 @@ btn('+ Tambah',()=>menuTambah4c(m));
 const label4c=$('actions').querySelector('p');
 if(label4c)label4c.textContent=
 'EBOOK ALFALAH • Paket 4C';
+/* PAKET 4D - TAMPILAN JADWAL */
+
+const hari4D = [
+  "", "Senin", "Selasa", "Rabu",
+  "Kamis", "Jumat", "Sabtu"
+];
+
+const kelasLama4D = kelas;
+
+kelas = async function () {
+  const data = await kelasLama4D();
+  return data.sort((a,b) =>
+    String(a[1]).localeCompare(
+      String(b[1]), "id", {numeric:true}
+    )
+  );
+};
+
+const tableLama4D = table;
+
+table = function(rows) {
+  if (rows && rows.length) {
+    const keys = Object.keys(rows[0]);
+
+    if (
+      keys.includes("Hari") &&
+      keys.includes("Jam") &&
+      keys.includes("Pelajaran")
+    ) {
+      const jadwal = {};
+
+      rows.forEach(r => {
+        const h = hari4D[Number(r.Hari)]
+          || r.Hari;
+
+        if (!jadwal[h]) {
+          jadwal[h] = {Hari:h};
+        }
+
+        jadwal[h]["Jam ke-" + r.Jam] =
+          r.Pelajaran;
+      });
+
+      const jam = [...new Set(
+        rows.map(r => Number(r.Jam))
+      )].sort((a,b)=>a-b);
+
+      const hasil = hari4D.slice(1)
+        .filter(h => jadwal[h])
+        .map(h => {
+          const r = {Hari:h};
+
+          jam.forEach(j => {
+            r["Jam ke-"+j] =
+              jadwal[h]["Jam ke-"+j] || "-";
+          });
+
+          return r;
+        });
+
+      return tableLama4D(hasil);
+    }
+  }
+
+  return tableLama4D(rows);
+};
+
+const style4D = document.createElement("style");
+
+style4D.textContent = `
+@media print {
+  #content table {
+    width:100% !important;
+    font-size:12pt;
+    border-collapse:collapse;
+  }
+
+  #content th,
+  #content td {
+    padding:7px;
+    border:1px solid #999;
+  }
+
+  #content tr {
+    break-inside:avoid;
+  }
+}
+`;
+
+document.head.appendChild(style4D);
+
+/* AKHIR PAKET 4D */
