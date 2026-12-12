@@ -557,3 +557,207 @@ style4D.textContent = `
 document.head.appendChild(style4D);
 
 /* AKHIR PAKET 4D */
+/* PAKET 4E - IDENTITAS DAN PENGESAHAN JADWAL */
+
+async function pengaturan4E(){
+  return await query(
+    db.from('pengaturan_tpq')
+    .select('*').eq('id',1).single()
+  );
+}
+
+async function editPengaturan4E(m){
+  const r=await pengaturan4E();
+
+  form(m,'Pengaturan Kepala TPQ',[
+    ['nama_kepala_tpq','Nama lengkap Kepala TPQ',
+    'text',r.nama_kepala_tpq,true]
+  ],async v=>{
+    await query(
+      db.from('pengaturan_tpq')
+      .update({
+        nama_kepala_tpq:v.nama_kepala_tpq||''
+      })
+      .eq('id',1).select('id').single()
+    );
+  });
+}
+
+async function jadwal4E(m){
+  form(m,'Pilih jadwal kelas',[
+    ['kelas','Kelas',await kelas()],
+    ['semester','Semester',await semester()]
+  ],async v=>{
+
+    const [k,s,p,j,identitas]=await Promise.all([
+      query(db.from('kelas').select('*')
+        .eq('id',v.kelas).single()),
+
+      query(db.from('semester').select('*')
+        .eq('id',v.semester).single()),
+
+      read('mata_pelajaran'),
+
+      query(db.from('jadwal_pembelajaran')
+        .select('*')
+        .eq('kelas_id',v.kelas)
+        .eq('semester_id',v.semester)
+        .order('hari').order('jam_ke')),
+
+      pengaturan4E()
+    ]);
+
+    let wali='Belum ditentukan';
+
+    if(k.wali_kelas){
+      wali=kamus3.pengajar_id?.[k.wali_kelas]
+        ||'Nama belum tersedia';
+
+      try{
+        const r=await query(
+          db.from('profiles')
+          .select('nama_lengkap')
+          .eq('id',k.wali_kelas).maybeSingle()
+        );
+
+        if(r)wali=r.nama_lengkap;
+      }catch(e){}
+    }
+
+    const tahun=Number(
+      String(s.tanggal_mulai).slice(0,4)
+    );
+
+    const awal=s.nama.toLowerCase()
+      .includes('genap')?tahun-1:tahun;
+
+    $('heading').textContent='JADWAL PELAJARAN';
+
+    table(j.map(r=>({
+      Hari:r.hari,
+      Jam:r.jam_ke,
+      Pelajaran:p.find(x=>
+        String(x.id)===
+        String(r.mata_pelajaran_id)
+      )?.nama||'-'
+    })));
+
+    const info=el('div');
+    info.className='identitas4E';
+
+    info.append(
+      el('p','Tahun Pelajaran : '+awal+'/'+(awal+1)),
+      el('p','Kelas : '+k.nama_kelas),
+      el('p','Semester : '+s.nama),
+      el('p','Wali Kelas : '+wali)
+    );
+
+    $('content').prepend(info);
+
+    const tanda=el('div');
+    tanda.className='pengesahan4E';
+
+    tanda.append(
+      el('div','Mengetahui,'),
+      el('div','Kepala TPQ MNU Alfalah')
+    );
+
+    const ruang=el('div');
+    ruang.style.height='75px';
+    tanda.append(ruang);
+
+    const nama=el('strong',
+      identitas.nama_kepala_tpq
+      ||'Ustadz ...........................'
+    );
+
+    nama.style.textDecoration='underline';
+    tanda.append(nama);
+
+    $('content').append(tanda);
+
+    $('tools').replaceChildren();
+
+    btn('Cetak / Simpan PDF',
+      ()=>window.print());
+
+    btn('Kembali',()=>show(m));
+
+  },true);
+}
+
+const showLama4E=show;
+
+show=async function(m){
+  await showLama4E(m);
+
+  if(m[1]==='jadwal_pembelajaran'){
+    for(const b of $('tools')
+      .querySelectorAll('button')){
+
+      if(b.textContent.trim()
+        ==='Pilih jadwal kelas'){
+
+        b.onclick=async()=>{
+          try{
+            await jadwal4E(m);
+          }catch(e){
+            msg(e.message);
+          }
+        };
+      }
+    }
+  }
+
+  if(profile?.role==='admin'
+    &&profile.disetujui
+    &&m[1]==='profiles'){
+
+    btn('Pengaturan Kepala TPQ',
+      ()=>editPengaturan4E(m));
+  }
+};
+
+const style4E=el('style',`
+.identitas4E{
+  margin:12px 0 18px;
+  font-size:14px;
+}
+.identitas4E p{
+  margin:4px 0;
+}
+.pengesahan4E{
+  width:250px;
+  max-width:100%;
+  margin:30px 0 20px auto;
+  text-align:center;
+  line-height:1.6;
+  break-inside:avoid;
+}
+@media print{
+  .identitas4E{
+    font-size:12pt;
+  }
+  .pengesahan4E{
+    font-size:12pt;
+  }
+}
+`);
+
+document.head.append(style4E);
+
+const startLama4E=start;
+
+start=async function(){
+  await startLama4E();
+  labelPaket4E();
+};
+
+function labelPaket4E(){
+  const p=$('actions').querySelector('p');
+  if(p)p.textContent='EBOOK ALFALAH • Paket 4E';
+}
+
+labelPaket4E();
+
+/* AKHIR PAKET 4E */
