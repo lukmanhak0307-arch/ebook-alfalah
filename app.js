@@ -1562,3 +1562,128 @@ if(label4H)label4H.textContent=
   'EBOOK ALFALAH • Paket 4H';
 
 /* AKHIR PAKET 4H */
+/* PAKET 4I - KOP SURAT RESMI DAN PDF */
+
+(function () {
+  const style = document.createElement('style');
+  document.head.appendChild(style);
+
+  function kop4I() {
+    const kop = document.getElementById('kop');
+    if (!kop) return;
+
+    kop.innerHTML = `
+      <img src="logo.png" alt="Logo Alfalah">
+      <div>
+        <b>TAMAN PENDIDIKAN AL-QUR'AN</b><br>
+        <b>MUSLIMAT NU ALFALAH</b><br>
+        <strong>NSPQ : 411233280902</strong><br>
+        Dk Bandung Ds Kendayakan<br>
+        Kecamatan Warureja Kabupaten Tegal
+      </div>
+    `;
+  }
+
+  function pdf4I() {
+    kop4I();
+
+    const judul = document.getElementById('heading')
+      ?.textContent.trim().toLowerCase() || '';
+
+    const landscape = /buku kas|laporan kas|inventaris|penjualan kitab|stok kitab/.test(judul);
+
+    style.textContent = `
+      @page {
+        size: A4 ${landscape ? 'landscape' : 'portrait'};
+        margin: 12mm;
+      }
+
+      @media print {
+        #kop {
+          display: flex !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          gap: 15px !important;
+          width: 100% !important;
+          padding: 0 0 10px 0 !important;
+          margin-bottom: 18px !important;
+          border-bottom: 4px double #075525 !important;
+          box-sizing: border-box !important;
+        }
+
+        #kop img {
+          width: 85px !important;
+          height: auto !important;
+          flex-shrink: 0 !important;
+        }
+
+        #kop div {
+          flex: 1 !important;
+          text-align: right !important;
+          font-size: 11pt !important;
+          line-height: 1.4 !important;
+          color: #222 !important;
+        }
+
+        #kop b {
+          font-size: 14pt !important;
+          color: #075525 !important;
+        }
+
+        #kop strong {
+          font-size: 11pt !important;
+          color: #075525 !important;
+        }
+
+        #heading {
+          text-align: center !important;
+        }
+
+        #content {
+          width: 100% !important;
+          overflow: visible !important;
+        }
+
+        #content table {
+          width: 100% !important;
+          table-layout: auto !important;
+          border-collapse: collapse !important;
+          font-size: 10pt !important;
+        }
+
+        #content th,
+        #content td {
+          padding: 6px !important;
+          border: 1px solid #999 !important;
+          word-break: normal !important;
+          overflow-wrap: break-word !important;
+        }
+
+        #content tr {
+          break-inside: avoid;
+        }
+
+        #content thead {
+          display: table-header-group;
+        }
+
+        .p3filter {
+          display: none !important;
+        }
+
+        ${judul === 'buku kas' ? `
+          #content td:nth-child(1),
+          #content td:nth-child(5),
+          #content td:last-child {
+            white-space: nowrap !important;
+          }
+        ` : ''}
+      }
+    `;
+  }
+
+  window.addEventListener('beforeprint', pdf4I);
+  pdf4I();
+})();
+
+/* AKHIR PAKET 4I */
