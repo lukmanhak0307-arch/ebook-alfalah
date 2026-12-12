@@ -790,3 +790,28 @@ table=function(rows){
 };
 
 /* AKHIR PENYEMPURNAAN JAM 4E */
+/* PERBAIKAN TAMPILAN WAKTU 4E */
+
+const styleJam4E=document.createElement('style');
+
+styleJam4E.textContent=`
+#content:has(.identitas4E) th:nth-child(2)::after{
+  content:"15:30 - 16:15 WIB";
+  display:block;
+  font-size:10px;
+  font-weight:normal;
+  margin-top:4px;
+}
+
+#content:has(.identitas4E) th:nth-child(3)::after{
+  content:"16:30 - 17:00 WIB";
+  display:block;
+  font-size:10px;
+  font-weight:normal;
+  margin-top:4px;
+}
+`;
+
+document.head.appendChild(styleJam4E);
+
+/* AKHIR PERBAIKAN WAKTU 4E */
