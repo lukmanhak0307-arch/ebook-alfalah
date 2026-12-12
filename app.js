@@ -761,3 +761,32 @@ function labelPaket4E(){
 labelPaket4E();
 
 /* AKHIR PAKET 4E */
+/* PENYEMPURNAAN JAM PELAJARAN 4E */
+
+const tableJam4E=table;
+
+table=function(rows){
+  const hasil=tableJam4E(rows);
+
+  $('content').querySelectorAll('th')
+  .forEach(th=>{
+    const judul=th.textContent.trim();
+
+    const waktu={
+      'Jam ke-1':'15:30 - 16:15 WIB',
+      'Jam ke-2':'16:30 - 17:00 WIB'
+    }[judul];
+
+    if(waktu){
+      const jam=el('div',waktu);
+      jam.style.fontSize='0.85em';
+      jam.style.fontWeight='normal';
+      jam.style.marginTop='4px';
+      th.append(jam);
+    }
+  });
+
+  return hasil;
+};
+
+/* AKHIR PENYEMPURNAAN JAM 4E */
