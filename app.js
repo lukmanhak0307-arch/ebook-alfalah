@@ -1204,3 +1204,182 @@ if(label4F3)label4F3.textContent=
   'EBOOK ALFALAH • Paket 4F3';
 
 /* AKHIR FORMULIR LANGSUNG PROFIL 4F */
+/* PAKET 4G - PENYEMPURNAAN TAMPILAN */
+
+(()=>{
+const bulan4g=[
+'','Januari','Februari','Maret',
+'April','Mei','Juni','Juli',
+'Agustus','September','Oktober',
+'November','Desember'
+];
+
+const normal4g=s=>s.trim().toLowerCase()
+.replace(/_/g,' ').replace(/\s+/g,' ');
+
+function rapikan4g(){
+
+const content=document.getElementById('content');
+if(!content)return;
+
+content.querySelectorAll('table').forEach(t=>{
+
+const headers=[...t.querySelectorAll('thead th')];
+const hs=headers.length?headers:
+[...t.querySelectorAll('tr:first-child th')];
+
+const komunikasi=hs.some(h=>
+normal4g(h.textContent)==='isi pesan');
+
+hs.forEach((h,i)=>{
+
+const nama=normal4g(h.textContent);
+
+const cells=[...t.querySelectorAll('tr')]
+.map(r=>r.children[i])
+.filter(c=>c&&c.tagName==='TD');
+
+if(komunikasi&&[
+'pesan id','pengirim id','penerima id'
+].includes(nama)){
+h.style.display='none';
+cells.forEach(c=>c.style.display='none');
+}
+
+if(komunikasi&&nama==='isi pesan'){
+h.style.minWidth='220px';
+cells.forEach(c=>{
+c.style.minWidth='220px';
+c.style.whiteSpace='pre-wrap';
+c.style.overflowWrap='anywhere';
+});
+}
+
+cells.forEach(c=>{
+
+const v=c.textContent.trim();
+
+if(/^\d{4}-\d{2}-\d{2}$/.test(v)){
+const [y,m,d]=v.split('-');
+c.textContent=d+'/'+m+'/'+y;
+}
+
+else if(/^\d{4}-\d{2}-\d{2}T/.test(v)){
+const dt=new Date(v);
+if(!isNaN(dt.getTime())){
+c.textContent=dt.toLocaleDateString(
+'id-ID',{
+timeZone:'Asia/Jakarta',
+day:'2-digit',
+month:'2-digit',
+year:'numeric'
+})+' '+dt.toLocaleTimeString(
+'id-ID',{
+timeZone:'Asia/Jakarta',
+hour:'2-digit',
+minute:'2-digit',
+hour12:false
+})+' WIB';
+}
+}
+
+else if(nama==='bulan'&&
+/^\d{1,2}$/.test(v)&&bulan4g[Number(v)]){
+c.textContent=bulan4g[Number(v)];
+}
+
+else if(/^(nominal|tagihan|dibayar|sisa tagihan|harga modal|harga beli|harga jual|nilai inventaris|saldo.*|total pemasukan|total pengeluaran|total pembelian|harga pokok terjual|omzet.*|laba.*|pemasukan|pengeluaran)$/.test(nama)
+&&/^-?\d+(\.\d+)?$/.test(v)){
+c.textContent='Rp '+Number(v)
+.toLocaleString('id-ID');
+}
+
+if(nama==='status pesan'||
+nama==='sudah dibaca'){
+if(/^(ya|true|sudah)$/i.test(v))
+c.textContent='Sudah Dibaca';
+if(/^(tidak|false|belum)$/i.test(v))
+c.textContent='Belum Dibaca';
+}
+
+});
+
+});
+
+});
+
+}
+
+const style=document.createElement('style');
+
+style.textContent=`
+#content{
+max-width:100%;
+min-width:0;
+overflow-x:auto;
+}
+#content table td{
+vertical-align:middle;
+}
+#content table th{
+vertical-align:middle;
+}
+#content input,
+#content select,
+#content textarea{
+max-width:100%;
+box-sizing:border-box;
+}
+@media print{
+#content{
+overflow:visible!important;
+}
+#content table{
+width:100%!important;
+}
+#content table td,
+#content table th{
+min-width:0!important;
+overflow-wrap:anywhere;
+}
+}
+`;
+
+document.head.appendChild(style);
+
+const target=document.getElementById('content');
+
+if(target){
+let timer;
+const observer=new MutationObserver(()=>{
+clearTimeout(timer);
+timer=setTimeout(()=>{
+observer.disconnect();
+try{
+rapikan4g();
+}finally{
+observer.observe(target,{
+childList:true,
+subtree:true,
+characterData:true
+});
+}
+},80);
+});
+
+observer.observe(target,{
+childList:true,
+subtree:true,
+characterData:true
+});
+
+rapikan4g();
+}
+
+const label=document.querySelector('#actions p');
+if(label)label.textContent=
+'EBOOK ALFALAH • Paket 4G';
+
+})();
+
+/* AKHIR PAKET 4G */
