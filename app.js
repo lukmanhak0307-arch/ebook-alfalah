@@ -321,3 +321,147 @@ b.onclick=()=>window.print();
 const label4b=$('actions').querySelector('p');
 if(label4b)label4b.textContent=
 'EBOOK ALFALAH • Paket 4B';
+
+// PAKET 4C - JADWAL DAN KURIKULUM
+
+const hari4c=[
+['1','Senin'],
+['2','Selasa'],
+['3','Rabu'],
+['4','Kamis'],
+['5','Jumat'],
+['6','Sabtu']
+];
+
+async function kelas4c(){
+const rows=await read('kelas');
+rows.sort((a,b)=>a.nama_kelas.localeCompare(
+b.nama_kelas,'id',{numeric:true}));
+return opts(rows,r=>r.nama_kelas);
+}
+
+async function tambahPelajaran4c(m){
+form(m,'Tambah mata pelajaran',[
+['p_kode','Kode pelajaran','text'],
+['p_nama','Nama mata pelajaran','text']
+],async v=>{
+await rpc('tambah_pelajaran_4c',v);
+});
+}
+
+async function simpanJadwal4c(m,r={}){
+form(m,r.id?'Edit jadwal':'Tambah jadwal',[
+['p_kelas_id','Kelas',await kelas4c(),r.kelas_id],
+['p_semester_id','Semester',await semester(),r.semester_id],
+['p_mata_pelajaran_id','Mata pelajaran',
+await pelajaran(),r.mata_pelajaran_id],
+['p_hari','Hari',hari4c,r.hari],
+['p_jam_ke','Jam pelajaran ke','number',r.jam_ke||1]
+],async v=>{
+if(!Number.isInteger(Number(v.p_jam_ke))
+||Number(v.p_jam_ke)<1){
+throw Error('Jam pelajaran harus bilangan bulat positif.');
+}
+
+await rpc('simpan_jadwal_4c',{
+p_kelas_id:Number(v.p_kelas_id),
+p_semester_id:Number(v.p_semester_id),
+p_mata_pelajaran_id:Number(v.p_mata_pelajaran_id),
+p_hari:Number(v.p_hari),
+p_jam_ke:Number(v.p_jam_ke),
+p_id:r.id||null
+});
+});
+}
+
+async function pilihJadwal4c(m,hapus=false){
+form(m,'Pilih kelas dan semester',[
+['kelas_id','Kelas',await kelas4c()],
+['semester_id','Semester',await semester()]
+],async v=>{
+
+const rows=await query(
+db.from('jadwal_pembelajaran')
+.select('*')
+.eq('kelas_id',v.kelas_id)
+.eq('semester_id',v.semester_id)
+.order('hari')
+.order('jam_ke')
+);
+
+if(!rows.length)
+throw Error('Belum ada jadwal pada kelas ini.');
+
+const mp=await read('mata_pelajaran');
+const nama=Object.fromEntries(
+mp.map(r=>[r.id,r.nama]));
+
+const pilihan=rows.map(r=>[
+String(r.id),
+(hari4c.find(h=>Number(h[0])===Number(r.hari))?.[1]||r.hari)
++' - Jam '+r.jam_ke+' - '
++(nama[r.mata_pelajaran_id]||'-')
+]);
+
+form(m,hapus?'Hapus jadwal':'Edit jadwal',[
+['id','Pilih jadwal',pilihan]
+],async x=>{
+const r=rows.find(a=>String(a.id)===String(x.id));
+
+if(!r)throw Error('Jadwal tidak ditemukan.');
+
+if(hapus){
+if(!confirm('Hapus jadwal ini? Riwayat nilai santri tetap tersimpan.'))
+return;
+
+await rpc('hapus_jadwal_4c',{
+p_id:Number(r.id)
+});
+
+await show(m);
+msg('Jadwal berhasil dihapus.');
+}else{
+await simpanJadwal4c(m,r);
+}
+},true);
+},true);
+}
+
+function menuTambah4c(m){
+$('heading').textContent='Pengelolaan Jadwal';
+$('tools').replaceChildren();
+$('content').replaceChildren();
+
+$('content').append(el('p',
+'Pilih pengaturan jadwal dan mata pelajaran.'));
+
+btn('Tambah mata pelajaran',
+()=>tambahPelajaran4c(m));
+
+btn('Tambah jadwal pelajaran',
+()=>simpanJadwal4c(m));
+
+btn('Edit jadwal pelajaran',
+()=>pilihJadwal4c(m,false));
+
+btn('Hapus jadwal pelajaran',
+()=>pilihJadwal4c(m,true));
+
+btn('Kembali',()=>show(m));
+}
+
+const show4cLama=show;
+
+show=async function(m){
+await show4cLama(m);
+
+if(profile&&profile.disetujui
+&&profile.role==='admin'
+&&m[1]==='jadwal_pembelajaran'){
+btn('+ Tambah',()=>menuTambah4c(m));
+}
+};
+
+const label4c=$('actions').querySelector('p');
+if(label4c)label4c.textContent=
+'EBOOK ALFALAH • Paket 4C';
