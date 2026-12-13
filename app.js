@@ -2805,3 +2805,59 @@ window.addEventListener(
 perbaikanTandaTangan4L1();
 
 /* AKHIR PAKET 4L-1 */
+/* PAKET 4L-2 */
+
+function ratakanTanggalRapor4L2() {
+  const area = document.getElementById("content");
+  if (!area) return;
+
+  if (!area.textContent.includes(
+    "LAPORAN HASIL BELAJAR SANTRI"
+  )) return;
+
+  const tanggal = [...area.querySelectorAll("*")]
+    .find(e =>
+      e.children.length === 0 &&
+      /^Kendayakan,\s*\d/.test(e.textContent.trim())
+    );
+
+  if (!tanggal) return;
+
+  tanggal.style.setProperty(
+    "width", "33.333%", "important"
+  );
+
+  tanggal.style.setProperty(
+    "margin-left", "auto", "important"
+  );
+
+  tanggal.style.setProperty(
+    "margin-right", "0", "important"
+  );
+
+  tanggal.style.setProperty(
+    "text-align", "center", "important"
+  );
+
+  tanggal.style.setProperty(
+    "box-sizing", "border-box", "important"
+  );
+}
+
+const observer4L2 = new MutationObserver(
+  ratakanTanggalRapor4L2
+);
+
+observer4L2.observe(document.body, {
+  childList: true,
+  subtree: true
+});
+
+window.addEventListener(
+  "beforeprint",
+  ratakanTanggalRapor4L2
+);
+
+ratakanTanggalRapor4L2();
+
+/* AKHIR PAKET 4L-2 */
