@@ -3793,3 +3793,487 @@ versi4N();
 })();
 
 /* AKHIR PAKET 4N */
+
+/* PAKET 5B-4 - PENGATURAN ADMINISTRASI */
+
+(function(){
+
+const menu5B=[
+  'Pengaturan Administrasi',
+  'pengaturan_tpq',
+  ['admin']
+];
+
+let tpq5B=null;
+
+async function muat5B(){
+  tpq5B=await pengaturan4E();
+  return tpq5B;
+}
+
+function jam5B(v){
+  return String(v||'').slice(0,5);
+}
+
+function kop5B(){
+
+  if(!tpq5B)return;
+
+  const kop=$('kop');
+  if(!kop)return;
+
+  const img=el('img');
+  img.src='logo.png';
+  img.alt='Logo Alfalah';
+
+  const isi=el('div');
+
+  isi.append(
+    el('b',"TAMAN PENDIDIKAN AL-QUR'AN"),
+    el('br'),
+    el('b',String(tpq5B.nama_tpq||'')
+      .replace(/^TPQ\s+/i,'').toUpperCase()),
+    el('br'),
+    el('strong','NSPQ : '+(tpq5B.nspq||'-')),
+    el('br'),
+    document.createTextNode(tpq5B.alamat||''),
+    el('br'),
+    document.createTextNode(
+      'Kecamatan '+(tpq5B.kecamatan||'')+
+      ' Kabupaten '+(tpq5B.kabupaten||'')
+    )
+  );
+
+  kop.replaceChildren(img,isi);
+}
+
+window.addEventListener('beforeprint',kop5B);
+
+const tableLama5B=table;
+
+table=function(rows){
+
+  const hasil=tableLama5B(rows);
+
+  if(!tpq5B)return hasil;
+
+  $('content').querySelectorAll('th')
+  .forEach(th=>{
+
+    const judul=th.firstChild?.textContent
+      ?.trim();
+
+    const nomor={
+      'Jam ke-1':1,
+      'Jam ke-2':2
+    }[judul];
+
+    if(!nomor)return;
+
+    th.replaceChildren(
+      document.createTextNode(judul)
+    );
+
+    const waktu=el('div',
+      jam5B(tpq5B['jam_'+nomor+'_mulai'])
+      +' - '+
+      jam5B(tpq5B['jam_'+nomor+'_selesai'])
+      +' WIB'
+    );
+
+    waktu.style.fontSize='0.85em';
+    waktu.style.fontWeight='normal';
+    waktu.style.marginTop='4px';
+
+    th.append(waktu);
+  });
+
+  return hasil;
+};
+
+async function edit5B(m,bagian){
+
+  const r=await muat5B();
+
+  const data={
+    p_nama_tpq:r.nama_tpq,
+    p_nama_kepala_tpq:r.nama_kepala_tpq,
+    p_alamat:r.alamat,
+    p_kecamatan:r.kecamatan,
+    p_kabupaten:r.kabupaten,
+    p_nspq:r.nspq,
+    p_nominal_syahriyah:r.nominal_syahriyah,
+    p_jam_1_mulai:r.jam_1_mulai,
+    p_jam_1_selesai:r.jam_1_selesai,
+    p_jam_2_mulai:r.jam_2_mulai,
+    p_jam_2_selesai:r.jam_2_selesai
+  };
+
+  const identitas=[
+    ['p_nama_tpq','Nama TPQ','text'],
+    ['p_nama_kepala_tpq','Nama Kepala TPQ','text'],
+    ['p_alamat','Alamat TPQ','text'],
+    ['p_kecamatan','Kecamatan','text'],
+    ['p_kabupaten','Kabupaten','text'],
+    ['p_nspq','NSPQ','text']
+  ];
+
+  const syahriyah=[
+    ['p_nominal_syahriyah',
+    'Syahriyah per bulan (Rp)','number']
+  ];
+
+  const waktu=[
+    ['p_jam_1_mulai','Jam ke-1 mulai','time'],
+    ['p_jam_1_selesai','Jam ke-1 selesai','time'],
+    ['p_jam_2_mulai','Jam ke-2 mulai','time'],
+    ['p_jam_2_selesai','Jam ke-2 selesai','time']
+  ];
+
+  const fields={
+    'Identitas TPQ':identitas,
+    'Pengaturan Syahriyah':syahriyah,
+    'Jam Pembelajaran':waktu
+  }[bagian];
+
+  $('tools').replaceChildren();
+
+  form(m,bagian,fields.map(([k,l,t])=>[
+    k,l,t,t==='time'
+      ?jam5B(data[k]):data[k]
+  ]),async v=>{
+
+    if(!confirm('Simpan perubahan pengaturan?'))
+      throw Error('Dibatalkan.');
+
+    await rpc(
+      'simpan_pengaturan_tpq_5b',
+      {...data,...v}
+    );
+
+    await muat5B();
+    kop5B();
+  });
+}
+
+async function periode5B(m){
+
+  const [s,t]=await Promise.all([
+    read('semester'),
+    read('tahun_ajaran')
+  ]);
+
+  $('tools').replaceChildren();
+
+  form(m,'Aktifkan Semester',[
+    ['p_semester_id','Semester dan tahun pelajaran',
+      opts(s,r=>
+        (t.find(x=>x.id===r.tahun_ajaran_id)
+          ?.nama||'-')
+        +' | '+r.nama
+        +(r.aktif?' | AKTIF':'')
+      ),
+      s.find(r=>r.aktif)?.id
+    ]
+  ],async v=>{
+
+    if(!confirm(
+      'Aktifkan semester pilihan? '+
+      'Penempatan santri dan jadwal tidak dipindahkan otomatis.'
+    ))throw Error('Dibatalkan.');
+
+    await rpc('aktifkan_semester_5b',v);
+  });
+}
+
+async function bobot5B(m){
+
+  const s=await read('semester');
+  const n=await read('pengaturan_nilai');
+
+  $('tools').replaceChildren();
+
+  form(m,'Pengaturan Bobot Nilai',[
+    ['id','Semester',opts(s,r=>
+      r.nama+' | '+r.tanggal_mulai)]
+  ],async v=>{
+
+    const r=n.find(x=>
+      String(x.semester_id)===v.id);
+
+    form(m,'Bobot RH dan SMT',[
+      ['p_bobot_evaluasi',
+        'Bobot RH (%)','number',
+        r?.bobot_evaluasi??40]
+    ],async x=>{
+
+      const b=x.p_bobot_evaluasi;
+
+      if(b==null||b<0||b>100)
+        throw Error('Bobot harus 0 sampai 100.');
+
+      await rpc('atur_bobot_nilai',{
+        p_semester_id:Number(v.id),
+        p_bobot_evaluasi:b
+      });
+    });
+  },true);
+}
+
+async function pengaturanAdmin5B(m){
+
+  if(profile?.role!=='admin'||
+    !profile.disetujui)
+    throw Error('Akses ditolak.');
+
+  const [r,s,t,n]=await Promise.all([
+    muat5B(),
+    read('semester'),
+    read('tahun_ajaran'),
+    read('pengaturan_nilai')
+  ]);
+
+  const sem=s.find(x=>x.aktif);
+  const tahun=t.find(x=>x.aktif);
+  const bobot=n.find(x=>
+    x.semester_id===sem?.id);
+
+  $('heading').textContent=
+    'PENGATURAN ADMINISTRASI';
+
+  $('tools').replaceChildren();
+  $('content').replaceChildren();
+
+  const root=el('div');
+  root.className='pengaturan5B';
+
+  function kartu(judul,isi,tombol,fn){
+
+    const d=el('div');
+    d.className='kartu5B';
+
+    d.append(el('h3',judul));
+
+    isi.forEach(v=>d.append(el('p',v)));
+
+    if(fn)btn(tombol,fn,d);
+
+    root.append(d);
+  }
+
+  kartu('IDENTITAS TPQ',[
+    r.nama_tpq,
+    'Kepala TPQ : '+r.nama_kepala_tpq,
+    'NSPQ : '+r.nspq,
+    r.alamat,
+    'Kecamatan '+r.kecamatan+
+    ' Kabupaten '+r.kabupaten
+  ],'Edit identitas',
+    ()=>edit5B(m,'Identitas TPQ'));
+
+  kartu('SYAHRIYAH BULANAN',[
+    rupiah(r.nominal_syahriyah)+' / bulan'
+  ],'Atur syahriyah',
+    ()=>edit5B(m,'Pengaturan Syahriyah'));
+
+  kartu('JAM PEMBELAJARAN',[
+    'Jam ke-1 : '+jam5B(r.jam_1_mulai)
+    +' - '+jam5B(r.jam_1_selesai)+' WIB',
+    'Jam ke-2 : '+jam5B(r.jam_2_mulai)
+    +' - '+jam5B(r.jam_2_selesai)+' WIB'
+  ],'Atur jam',
+    ()=>edit5B(m,'Jam Pembelajaran'));
+
+  kartu('TAHUN PELAJARAN DAN SEMESTER',[
+    'Tahun pelajaran : '+(tahun?.nama||'-'),
+    'Semester aktif : '+(sem?.nama||'-')
+  ],'Aktifkan semester',
+    ()=>periode5B(m));
+
+  kartu('BOBOT PENILAIAN',[
+    'RH : '+(bobot?.bobot_evaluasi??40)+'%',
+    'SMT : '+(bobot?.bobot_semester??60)+'%'
+  ],'Atur bobot nilai',
+    ()=>bobot5B(m));
+
+  kartu('PENOMORAN KWITANSI',[
+    'Kode TPQ : '+r.kode_kwitansi,
+    'Kode mengikuti empat digit terakhir NSPQ.',
+    'Nomor kwitansi lama tetap tersimpan.'
+  ]);
+
+  $('content').append(root);
+
+  btn('Muat ulang',()=>show(m));
+
+  $('panel').scrollIntoView({block:'start'});
+}
+
+const showLama5B=show;
+
+show=async function(m){
+
+  if(m[1]==='pengaturan_tpq'){
+    await pengaturanAdmin5B(m);
+    versi5B();
+    return;
+  }
+
+  try{
+    await muat5B();
+    kop5B();
+  }catch(e){
+    tpq5B=null;
+    console.warn(e.message);
+  }
+
+  await showLama5B(m);
+
+  if(m[1]==='status_syahriyah'
+    &&profile?.disetujui
+    &&ops.includes(profile.role)){
+
+    $('tools').querySelectorAll('button')
+    .forEach(b=>{
+
+      if(b.textContent.trim()!=='Buat tagihan')
+        return;
+
+      b.onclick=async()=>{
+
+        b.disabled=true;
+
+        try{
+
+          const r=await muat5B();
+
+          form(m,'Tagihan syahriyah',[
+            ['p_santri_id','Santri',
+              await aktifSantri()],
+            ['p_bulan','Bulan',
+              Array.from({length:12},(_,i)=>[
+                String(i+1),
+                new Date(2026,i,1)
+                .toLocaleDateString('id-ID',{
+                  month:'long'
+                })
+              ]),
+              Number(today().slice(5,7))
+            ],
+            ['p_tahun','Tahun','number',
+              Number(today().slice(0,4))],
+            uang('p_nominal',r.nominal_syahriyah)
+          ],async v=>{
+
+            const cek=await muat5B();
+
+            if(Number(v.p_nominal)!==
+              Number(cek.nominal_syahriyah))
+              throw Error(
+                'Nominal harus sesuai pengaturan TPQ.'
+              );
+
+            await rpc('buat_tagihan_syahriyah',v);
+          });
+
+        }catch(e){
+          msg(e.message);
+        }finally{
+          b.disabled=false;
+        }
+      };
+    });
+  }
+
+  versi5B();
+};
+
+function menuAdmin5B(){
+
+  if(profile?.role!=='admin'||
+    !profile.disetujui)return;
+
+  const menu=$('menu');
+
+  if([...menu.querySelectorAll('button')]
+    .some(b=>b.textContent.includes(
+      'Pengaturan Administrasi')))return;
+
+  btn('⚙ Pengaturan Administrasi',
+    ()=>show(menu5B),menu);
+}
+
+function versi5B(){
+  const p=$('actions').querySelector('p');
+  if(p)p.textContent=
+    'EBOOK ALFALAH • Paket 5B';
+}
+
+const startLama5B=start;
+
+start=async function(){
+
+  await startLama5B();
+
+  tpq5B=null;
+
+  if(profile){
+    try{
+      await muat5B();
+      kop5B();
+    }catch(e){
+      console.warn(e.message);
+    }
+  }
+
+  menuAdmin5B();
+  versi5B();
+};
+
+const observer5B=new MutationObserver(()=>{
+  menuAdmin5B();
+});
+
+observer5B.observe($('menu'),{
+  childList:true
+});
+
+const style5B=el('style',`
+.pengaturan5B{
+  display:grid;
+  grid-template-columns:
+    repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap:12px;
+  width:100%;
+  box-sizing:border-box;
+}
+.kartu5B{
+  border:1px solid #b7cfbd;
+  border-radius:10px;
+  padding:15px;
+  background:#f3f8f4;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.kartu5B h3{
+  color:#075525;
+  font-size:15px;
+  margin:0 0 12px;
+}
+.kartu5B p{
+  font-size:14px;
+  margin:6px 0;
+}
+.kartu5B button{
+  margin-top:10px;
+}
+`);
+
+document.head.append(style5B);
+
+menuAdmin5B();
+versi5B();
+
+})();
+
+/* AKHIR PAKET 5B-4 */
