@@ -2767,3 +2767,41 @@ start = async function() {
 versi4L();
 
 /* ===== AKHIR PAKET 4L ===== */
+/* PAKET 4L-1 */
+
+function perbaikanTandaTangan4L1() {
+  const area = document.getElementById("content");
+  if (!area) return;
+
+  const walker = document.createTreeWalker(
+    area,
+    NodeFilter.SHOW_TEXT
+  );
+
+  let node;
+
+  while (node = walker.nextNode()) {
+    node.nodeValue = node.nodeValue.replace(
+      /Kepala TPQ(?! MNU Alfalah| Muslimat)/gi,
+      "Kepala TPQ MNU Alfalah"
+    );
+  }
+}
+
+const observer4L1 = new MutationObserver(
+  perbaikanTandaTangan4L1
+);
+
+observer4L1.observe(document.body, {
+  childList: true,
+  subtree: true
+});
+
+window.addEventListener(
+  "beforeprint",
+  perbaikanTandaTangan4L1
+);
+
+perbaikanTandaTangan4L1();
+
+/* AKHIR PAKET 4L-1 */
