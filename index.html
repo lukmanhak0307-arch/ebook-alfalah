@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -38,7 +39,7 @@ h1{font-size:23px;color:#ffdc65;margin:0}
 h2{color:#075525;font-size:23px}
 
 main{
-max-width:1100px;
+max-width:1200px;
 margin:auto;
 padding:12px;
 min-width:0;
@@ -163,19 +164,148 @@ color:#a12b21;
 
 #kop{display:none}
 
-@media screen and (min-width:800px){
+/* PAKET 5A */
+
+@media screen{
+
+body{overflow-x:hidden}
+
+#actions{
+padding:16px;
+}
+
+#who{
+font-size:15px;
+font-weight:700;
+color:#075525;
+padding:12px;
+background:#edf6ef;
+border-radius:10px;
+}
+
+#logout{
+background:#fff;
+color:#a12b21;
+border:1px solid #e2c4c4;
+font-size:13px;
+margin:10px 0;
+}
+
+#actions>p{
+font-size:13px;
+color:#60766a;
+}
+
 #menu{
+display:block;
+}
+
+.menu-grup-5a{
+margin:16px 0;
+}
+
+.menu-judul-5a{
+font-size:14px;
+font-weight:800;
+color:#075525;
+padding:9px 12px;
+background:#e5f1e8;
+border-left:4px solid #c8ad52;
+border-radius:6px;
+margin-bottom:9px;
+}
+
+.menu-grid-5a{
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:9px;
+}
+
+#menu button{
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+gap:6px;
+width:100%;
+min-height:86px;
+padding:12px 6px;
+}
+
+.menu-icon-5a{
+font-size:24px;
+line-height:1.2;
+}
+
+#menu button.aktif-5a{
+background:#075525;
+color:white;
+border-color:#075525;
+}
+
+#content{
+overflow:visible!important;
+min-width:0;
+}
+
+.tabel-scroll-5a{
+width:100%;
+max-width:100%;
+overflow-x:auto;
+-webkit-overflow-scrolling:touch;
+border-radius:7px;
+margin-bottom:12px;
+}
+
+.tabel-scroll-5a table{
+margin:0;
+}
+
+#content input,
+#content select,
+#content textarea{
+max-width:100%;
+min-width:0;
+}
+
+#tools button{
+min-height:44px;
+}
+
+#heading{
+margin-top:4px;
+}
+
+#msg{
+padding:0 6px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible{
+outline:2px solid #c8ad52;
+outline-offset:2px;
+}
+
+}
+
+@media screen and (min-width:800px){
+
+.menu-grid-5a{
 grid-template-columns:repeat(4,minmax(0,1fr));
 }
+
 }
 
 @media screen and (max-width:600px){
+
 main{padding:10px}
 section{padding:14px}
 header img{width:55px}
 h1{font-size:21px}
 h2{font-size:21px}
 input,select,textarea{font-size:16px}
+
 }
 
 @page{
@@ -184,6 +314,7 @@ margin:12mm;
 }
 
 @media print{
+
 header,#menu,#actions,#msg,#login,
 #tools,.noprint,.p3filter{
 display:none!important;
@@ -219,6 +350,11 @@ max-width:none;
 overflow:visible!important;
 }
 
+.tabel-scroll-5a{
+display:contents!important;
+overflow:visible!important;
+}
+
 h2{
 text-align:center;
 font-size:17pt;
@@ -239,7 +375,9 @@ overflow-wrap:anywhere;
 
 thead{display:table-header-group}
 tr{break-inside:avoid}
+
 }
+
 </style>
 </head>
 
@@ -261,6 +399,7 @@ TPQ Muslimat NU Alfalah<br>
 <h2>Masuk aplikasi</h2>
 
 <form id="loginform">
+
 <label>Email atau nomor HP
 <input id="identity" required autocomplete="username">
 </label>
@@ -278,6 +417,7 @@ Gunakan akun yang sudah terdaftar.
 Nomor HP hanya berfungsi jika akun autentikasi
 menggunakan nomor HP.
 </small>
+
 </section>
 
 <div id="app" hidden>
@@ -295,7 +435,8 @@ menggunakan nomor HP.
 <img src="logo.png" alt="Logo Alfalah">
 <div>
 <b>TAMAN PENDIDIKAN AL-QUR'AN<br>
-MUSLIMAT NU ALFALAH</b><br><b>NSPQ : 411233280902</b><br>
+MUSLIMAT NU ALFALAH</b><br>
+<b>NSPQ : 411233280902</b><br>
 Dk Bandung Ds Kendayakan<br>
 Kecamatan Warureja Kabupaten Tegal
 </div>
@@ -316,6 +457,209 @@ Kecamatan Warureja Kabupaten Tegal
 <script src="app.js?v=4n"></script>
 
 <script>
+/* PAKET 5A - TAMPILAN RESPONSIF */
+
+(function(){
+
+const menu=document.getElementById('menu');
+const content=document.getElementById('content');
+const heading=document.getElementById('heading');
+
+const kelompok=[
+{
+judul:'ADMINISTRASI SANTRI',
+items:['Data Santri','Data Kelas']
+},
+{
+judul:'PENDIDIKAN DAN PEMBELAJARAN',
+items:['Jadwal Pelajaran','Jadwal','Absensi','Kartu Prestasi','Nilai & Rapor']
+},
+{
+judul:'ADMINISTRASI KEUANGAN',
+items:['Syahriyah','Pembayaran Kegiatan','Buku Kas','Ringkasan Kas']
+},
+{
+judul:'ADMINISTRASI KITAB',
+items:['Stok Kitab','Penjualan Kitab','Kas Kitab']
+},
+{
+judul:'INFORMASI DAN KOMUNIKASI',
+items:['Informasi','Komunikasi']
+},
+{
+judul:'PENGATURAN APLIKASI',
+items:['Kelola Akun','Pengaturan']
+}
+];
+
+const ikon={
+'Data Santri':'👥',
+'Data Kelas':'🏫',
+'Jadwal':'📅',
+'Jadwal Pelajaran':'📅',
+'Absensi':'📋',
+'Kartu Prestasi':'📖',
+'Nilai & Rapor':'🎓',
+'Syahriyah':'💳',
+'Pembayaran Kegiatan':'🧾',
+'Buku Kas':'📒',
+'Ringkasan Kas':'📊',
+'Stok Kitab':'📚',
+'Penjualan Kitab':'🛒',
+'Kas Kitab':'💰',
+'Informasi':'📢',
+'Komunikasi':'💬',
+'Kelola Akun':'👤',
+'Pengaturan':'⚙️'
+};
+
+function namaMenu(b){
+return b.dataset.nama5a||b.textContent.trim();
+}
+
+function tandaiMenu(){
+const judul=heading.textContent.trim();
+menu.querySelectorAll('button').forEach(b=>{
+b.classList.toggle('aktif-5a',namaMenu(b)===judul);
+});
+}
+
+function rapikanMenu(){
+
+const buttons=Array.from(menu.querySelectorAll('button'));
+
+if(!buttons.length)return;
+
+if(!Array.from(menu.children).some(e=>e.tagName==='BUTTON')){
+tandaiMenu();
+return;
+}
+
+observerMenu.disconnect();
+
+try{
+
+buttons.forEach(b=>{
+
+if(!b.dataset.nama5a){
+
+const nama=b.textContent.trim();
+b.dataset.nama5a=nama;
+
+const icon=document.createElement('span');
+icon.className='menu-icon-5a';
+icon.setAttribute('aria-hidden','true');
+icon.textContent=ikon[nama]||'📁';
+
+const teks=document.createElement('span');
+teks.textContent=nama;
+
+b.replaceChildren(icon,teks);
+
+}
+
+});
+
+const frag=document.createDocumentFragment();
+const dipakai=new Set();
+
+function buatGrup(judul,daftar){
+
+if(!daftar.length)return;
+
+const grup=document.createElement('div');
+grup.className='menu-grup-5a';
+
+const label=document.createElement('div');
+label.className='menu-judul-5a';
+label.textContent=judul;
+
+const grid=document.createElement('div');
+grid.className='menu-grid-5a';
+
+daftar.forEach(b=>{
+grid.appendChild(b);
+dipakai.add(b);
+});
+
+grup.append(label,grid);
+frag.appendChild(grup);
+
+}
+
+kelompok.forEach(g=>{
+buatGrup(
+g.judul,
+buttons.filter(b=>g.items.includes(namaMenu(b))&&!dipakai.has(b))
+);
+});
+
+buatGrup(
+'MENU LAINNYA',
+buttons.filter(b=>!dipakai.has(b))
+);
+
+menu.replaceChildren(frag);
+
+tandaiMenu();
+
+}finally{
+
+observerMenu.observe(menu,{
+childList:true,
+subtree:true
+});
+
+}
+
+}
+
+const observerMenu=new MutationObserver(rapikanMenu);
+
+observerMenu.observe(menu,{
+childList:true,
+subtree:true
+});
+
+function rapikanTabel(){
+
+content.querySelectorAll('table').forEach(t=>{
+
+if(t.closest('.tabel-scroll-5a'))return;
+if(t.closest('table')!==t)return;
+
+const wrap=document.createElement('div');
+wrap.className='tabel-scroll-5a';
+
+t.parentNode.insertBefore(wrap,t);
+wrap.appendChild(t);
+
+});
+
+}
+
+const observerTabel=new MutationObserver(rapikanTabel);
+
+observerTabel.observe(content,{
+childList:true,
+subtree:true
+});
+
+const observerJudul=new MutationObserver(tandaiMenu);
+
+observerJudul.observe(heading,{
+childList:true,
+subtree:true,
+characterData:true
+});
+
+rapikanMenu();
+rapikanTabel();
+
+})();
+
+/* AKHIR PAKET 5A */
+
 if('serviceWorker' in navigator){
 window.addEventListener('load',function(){
 navigator.serviceWorker.register('./sw.js')
