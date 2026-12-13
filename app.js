@@ -1687,3 +1687,568 @@ if(label4H)label4H.textContent=
 })();
 
 /* AKHIR PAKET 4I */
+/* PAKET 4J - KARTU PRESTASI */
+
+(function(){
+
+const showSebelumnya4J = show;
+
+const menuPrestasi4J =
+'laporan_kartu_prestasi';
+
+function halaman4J(judul){
+  $('heading').textContent = judul;
+  $('tools').replaceChildren();
+  $('content').replaceChildren();
+  msg('');
+}
+
+function pilihan4J(data,awal){
+  const s=el('select');
+  s.append(new Option(
+    awal||'-- Pilih --',''
+  ));
+
+  data.forEach(([id,nama])=>{
+    s.append(new Option(nama,id));
+  });
+
+  return s;
+}
+
+function kolom4J(induk,nama,input){
+  const l=el('label',nama);
+  l.className='kolom4J';
+  l.append(input);
+  induk.append(l);
+}
+
+function angka4J(){
+  const i=el('input');
+  i.type='number';
+  i.min='1';
+  i.step='1';
+  i.required=true;
+  return i;
+}
+
+function tanggalPrestasi4J(v){
+  if(!v)return '-';
+  return v.split('-').reverse().join('/');
+}
+
+async function input4J(m){
+
+  const [santris,kelasData,riwayats,
+    semesters,surats]=await Promise.all([
+    read('santri'),
+    read('kelas'),
+    read('riwayat_kelas_santri'),
+    read('semester'),
+    read('daftar_surat')
+  ]);
+
+  surats.sort((a,b)=>a.nomor-b.nomor);
+
+  const daftar=santris
+    .filter(s=>s.status==='aktif')
+    .sort((a,b)=>a.nama_lengkap.localeCompare(
+      b.nama_lengkap,'id'));
+
+  halaman4J('INPUT KARTU PRESTASI');
+
+  const f=el('form');
+  f.className='form4J';
+
+  const pilih=pilihan4J(
+    daftar.map(s=>[
+      s.id,s.nama_lengkap+' | '+s.nis
+    ]),
+    '-- Pilih santri --'
+  );
+
+  pilih.required=true;
+
+  const tanggal=el('input');
+  tanggal.type='date';
+  tanggal.value=today();
+  tanggal.max=today();
+  tanggal.required=true;
+
+  const kelasInfo=el('input');
+  kelasInfo.readOnly=true;
+
+  const semesterInfo=el('input');
+  semesterInfo.readOnly=true;
+
+  const pengajar=el('input');
+  pengajar.value=profile.nama_lengkap;
+  pengajar.readOnly=true;
+
+  kolom4J(f,'Nama santri',pilih);
+  kolom4J(f,'Tanggal',tanggal);
+  kolom4J(f,'Kelas',kelasInfo);
+  kolom4J(f,'Semester',semesterInfo);
+
+  const isi=el('div');
+  f.append(isi);
+
+  kolom4J(f,
+    'Tanda tangan pengajar (otomatis)',
+    pengajar
+  );
+
+  let riwayatAktif=null;
+  let tingkat=0;
+  let halaman,hasil;
+  let suratAwal,suratAkhir;
+  let ayatAwal,ayatAkhir;
+
+  const simpan=el('button','Simpan');
+  simpan.type='submit';
+  simpan.disabled=true;
+
+  function sesuaikan(){
+
+    isi.replaceChildren();
+    riwayatAktif=null;
+    simpan.disabled=true;
+    kelasInfo.value='';
+    semesterInfo.value='';
+
+    if(!pilih.value)return;
+
+    const semesterAktif=semesters.find(s=>
+      tanggal.value>=s.tanggal_mulai &&
+      tanggal.value<=s.tanggal_selesai
+    );
+
+    if(!semesterAktif){
+      isi.append(el('p',
+        'Semester untuk tanggal ini tidak ditemukan.'));
+      return;
+    }
+
+    riwayatAktif=riwayats.find(r=>
+      String(r.santri_id)===pilih.value &&
+      String(r.semester_id)===
+      String(semesterAktif.id)
+    );
+
+    if(!riwayatAktif){
+      isi.append(el('p',
+        'Santri belum ditempatkan pada semester ini.'));
+      return;
+    }
+
+    const k=kelasData.find(x=>
+      String(x.id)===
+      String(riwayatAktif.kelas_id)
+    );
+
+    tingkat=Number(k?.nama_kelas);
+
+    kelasInfo.value=k?.nama_kelas||'-';
+    semesterInfo.value=semesterAktif.nama;
+
+    if(tingkat>=1 && tingkat<=4){
+
+      halaman=angka4J();
+
+      hasil=pilihan4J([
+        ['Ulang','Ulang'],
+        ['Lanjut','Lanjut']
+      ]);
+
+      hasil.required=true;
+
+      isi.append(el('h3',
+        'Assyifa Jilid '+tingkat));
+
+      kolom4J(isi,'Halaman',halaman);
+      kolom4J(isi,'Keterangan',hasil);
+
+    }else if([5,6].includes(tingkat)){
+
+      const daftarSurat=surats.map(s=>[
+        s.nomor,s.nomor+'. '+s.nama
+      ]);
+
+      suratAwal=pilihan4J(daftarSurat);
+      suratAkhir=pilihan4J(daftarSurat);
+
+      suratAwal.required=true;
+      suratAkhir.required=true;
+
+      ayatAwal=angka4J();
+      ayatAkhir=angka4J();
+
+      ayatAwal.value=1;
+
+      function batasAyat(s,i){
+        const r=surats.find(x=>
+          String(x.nomor)===s.value);
+
+        i.max=r?.jumlah_ayat||1;
+      }
+
+      suratAwal.onchange=()=>{
+        suratAkhir.value=suratAwal.value;
+        batasAyat(suratAwal,ayatAwal);
+        batasAyat(suratAkhir,ayatAkhir);
+      };
+
+      suratAkhir.onchange=()=>{
+        batasAyat(suratAkhir,ayatAkhir);
+      };
+
+      isi.append(el('h3','Bacaan awal'));
+
+      kolom4J(isi,'Surat awal',suratAwal);
+      kolom4J(isi,'Ayat awal',ayatAwal);
+
+      isi.append(el('h3','Bacaan akhir'));
+
+      kolom4J(isi,'Surat akhir',suratAkhir);
+      kolom4J(isi,'Ayat akhir',ayatAkhir);
+
+    }else{
+      isi.append(el('p','Kelas tidak valid.'));
+      return;
+    }
+
+    simpan.disabled=false;
+  }
+
+  pilih.onchange=sesuaikan;
+  tanggal.onchange=sesuaikan;
+
+  const request=crypto.randomUUID();
+  let tersimpan=false;
+
+  f.onsubmit=async e=>{
+
+    e.preventDefault();
+
+    if(!riwayatAktif||tersimpan)return;
+
+    simpan.disabled=true;
+
+    try{
+
+      const data={
+        p_riwayat_kelas_id:riwayatAktif.id,
+        p_tanggal:tanggal.value,
+        p_request_id:request
+      };
+
+      if(tingkat<=4){
+
+        data.p_halaman=Number(halaman.value);
+        data.p_hasil=hasil.value;
+
+      }else{
+
+        data.p_surat_awal=Number(suratAwal.value);
+        data.p_ayat_awal=Number(ayatAwal.value);
+        data.p_surat_akhir=Number(suratAkhir.value);
+        data.p_ayat_akhir=Number(ayatAkhir.value);
+
+        if(data.p_surat_akhir<data.p_surat_awal)
+          throw Error('Urutan surat tidak valid.');
+
+        if(data.p_surat_awal===data.p_surat_akhir
+          &&data.p_ayat_akhir<data.p_ayat_awal)
+          throw Error('Urutan ayat tidak valid.');
+      }
+
+      const jumlah=await rpc(
+        'simpan_prestasi_4j',data
+      );
+
+      tersimpan=true;
+
+      await show(m);
+
+      msg('Prestasi berhasil disimpan: '
+        +jumlah+' catatan.');
+
+    }catch(e){
+      msg(e.message);
+    }finally{
+      simpan.disabled=tersimpan;
+    }
+  };
+
+  f.append(simpan);
+  $('content').append(f);
+
+  btn('Kembali',()=>show(m));
+
+  f.scrollIntoView({block:'start'});
+}
+
+function tabel4J(headers,rows){
+
+  const t=el('table');
+  t.className='tabel4J';
+
+  const head=el('thead');
+  const tr=el('tr');
+
+  headers.forEach(h=>tr.append(el('th',h)));
+
+  head.append(tr);
+  t.append(head);
+
+  const body=el('tbody');
+
+  rows.forEach(r=>{
+    const baris=el('tr');
+    r.forEach(v=>{
+      baris.append(el('td',v??'-'));
+    });
+    body.append(baris);
+  });
+
+  t.append(body);
+
+  const wadah=el('div');
+  wadah.className='scroll4J';
+  wadah.append(t);
+
+  $('content').append(wadah);
+}
+
+async function kartu4J(m){
+
+  const rows=await rpc(
+    'laporan_prestasi_4j',{}
+  );
+
+  const daftar=new Map();
+
+  rows.forEach(r=>{
+    const key=r.santri_id+'|'+r.semester_id;
+    daftar.set(key,
+      r.nama_santri+' | Kelas '+
+      r.nama_kelas+' | '+r.nama_semester
+    );
+  });
+
+  if(!daftar.size)
+    throw Error('Belum ada catatan prestasi.');
+
+  halaman4J('PILIH KARTU PRESTASI');
+
+  form(m,'Pilih santri dan semester',[
+    ['id','Santri dan semester',
+      Array.from(daftar)]
+  ],async v=>{
+
+    const [id,sem]=v.id.split('|');
+
+    const data=await rpc(
+      'laporan_prestasi_4j',{
+        p_santri_id:Number(id),
+        p_semester_id:Number(sem)
+      }
+    );
+
+    if(!data.length)
+      throw Error('Belum ada data prestasi.');
+
+    const r=data[0];
+    const quran=Number(r.nama_kelas)>=5;
+
+    halaman4J('KARTU PRESTASI');
+
+    const identitas=el('div');
+    identitas.className='identitas4J';
+
+    identitas.append(
+      el('p','Nama Santri : '+r.nama_santri),
+      el('p','Kelas : '+r.nama_kelas),
+      el('p','Semester : '+r.nama_semester),
+      el('p','Program : '+(
+        quran?'Al-Qur’an':
+        'Assyifa Jilid '+r.nama_kelas
+      ))
+    );
+
+    $('content').append(identitas);
+
+    const baru=data.filter(x=>x.format_baru);
+    const lama=data.filter(x=>!x.format_baru);
+
+    if(quran){
+
+      tabel4J(
+        ['Tanggal','Surat','Ayat','Ttd'],
+        baru.map(x=>[
+          tanggalPrestasi4J(x.tanggal),
+          x.materi,
+          x.ayat_awal+' - '+x.ayat_akhir,
+          x.nama_pengajar
+        ])
+      );
+
+    }else{
+
+      tabel4J(
+        ['Tanggal','Halaman','Ket.','Ttd'],
+        baru.map(x=>[
+          tanggalPrestasi4J(x.tanggal),
+          x.halaman,
+          x.keterangan,
+          x.nama_pengajar
+        ])
+      );
+    }
+
+    if(lama.length){
+
+      $('content').append(
+        el('h3','Arsip Prestasi Format Lama')
+      );
+
+      tabel4J(
+        ['Tanggal','Materi','Halaman',
+         'Hasil lama','Pengajar'],
+        lama.map(x=>[
+          tanggalPrestasi4J(x.tanggal),
+          x.materi,
+          x.halaman,
+          x.keterangan,
+          x.nama_pengajar
+        ])
+      );
+    }
+
+    btn('Cetak / Simpan PDF',
+      ()=>window.print());
+
+    btn('Kembali',()=>show(m));
+
+  },true);
+}
+
+show=async function(m){
+
+  if(m[1]!==menuPrestasi4J){
+    return showSebelumnya4J(m);
+  }
+
+  if(!profile?.disetujui ||
+    !['admin','pengajar','wali_santri']
+    .includes(profile.role)){
+    throw Error('Akses ditolak.');
+  }
+
+  halaman4J('KARTU PRESTASI');
+
+  $('content').append(
+    el('h3','Kartu Prestasi Santri'),
+    el('p',
+      'Assyifa Jilid 1–4 dan Al-Qur’an'),
+    el('p',
+      'Pilih menu untuk melihat atau mencetak kartu prestasi.')
+  );
+
+  if(['admin','pengajar']
+    .includes(profile.role)){
+
+    btn('+ Input prestasi',
+      ()=>input4J(m));
+  }
+
+  btn('Kartu prestasi per santri',
+    ()=>kartu4J(m));
+
+  btn('Muat ulang',()=>show(m));
+
+  $('panel').scrollIntoView({
+    block:'start'
+  });
+};
+
+const style4J=el('style',`
+.form4J{
+  width:100%;
+  max-width:560px;
+  box-sizing:border-box;
+}
+.kolom4J{
+  display:block;
+  margin:10px 0;
+}
+.kolom4J input,
+.kolom4J select{
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+}
+.identitas4J{
+  padding:10px 0;
+  line-height:1.5;
+}
+.identitas4J p{
+  margin:4px 0;
+}
+.scroll4J{
+  max-width:100%;
+  overflow-x:auto;
+}
+.tabel4J{
+  width:100%;
+  border-collapse:collapse;
+}
+.tabel4J th{
+  background:#075525;
+  color:white;
+}
+.tabel4J td,
+.tabel4J th{
+  border:1px solid #72917a;
+  padding:8px;
+  text-align:center;
+}
+@media print{
+  .scroll4J{
+    overflow:visible!important;
+  }
+  .tabel4J{
+    font-size:11pt!important;
+  }
+  .tabel4J th{
+    color:#075525!important;
+    background:#e5efe7!important;
+    print-color-adjust:exact;
+    -webkit-print-color-adjust:exact;
+  }
+  .identitas4J{
+    font-size:12pt;
+  }
+}
+`);
+
+document.head.append(style4J);
+
+function label4J(){
+  const p=$('actions').querySelector('p');
+  if(p)p.textContent=
+    'EBOOK ALFALAH • Paket 4J';
+}
+
+const startSebelumnya4J=start;
+
+start=async function(){
+  await startSebelumnya4J();
+  label4J();
+};
+
+label4J();
+
+})();
+
+/* AKHIR PAKET 4J */
