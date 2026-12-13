@@ -3014,3 +3014,371 @@ style4M.textContent = `
 document.head.appendChild(style4M);
 
 /* AKHIR PAKET 4M-1 */
+/* PAKET 4M-2 - FINAL INVENTARIS */
+
+(function(){
+
+const menuLama = show;
+
+laporanInventaris4M = async function(m){
+
+  const [data, daftar, tpq] = await Promise.all([
+    read('laporan_inventaris_kitab'),
+    read('kelas'),
+    pengaturan4E()
+  ]);
+
+  daftar.sort((a,b)=>
+    String(a.nama_kelas).localeCompare(
+      String(b.nama_kelas),'id',{numeric:true}
+    )
+  );
+
+  $('heading').textContent =
+    'INVENTARIS KITAB KELAS';
+
+  $('tools').replaceChildren();
+
+  const area = $('content');
+  area.replaceChildren();
+
+  const root = el('div');
+  root.className = 'inventaris4M2';
+
+  const filter = el('select');
+  filter.add(new Option('Semua Kelas',''));
+
+  daftar.forEach(k=>{
+    filter.add(new Option(
+      'Kelas '+k.nama_kelas,k.nama_kelas
+    ));
+  });
+
+  root.append(filter);
+
+  const laporan = el('div');
+  root.append(laporan);
+  area.append(root);
+
+  function tampilkan(){
+
+    laporan.replaceChildren();
+
+    const rows = data.filter(r=>
+      !filter.value ||
+      String(r.nama_kelas)===filter.value
+    ).sort((a,b)=>
+      String(a.nama_kelas).localeCompare(
+        String(b.nama_kelas),'id',{numeric:true}
+      ) || String(a.tanggal).localeCompare(
+        String(b.tanggal)
+      )
+    );
+
+    laporan.append(el('h3',
+      filter.value
+      ? 'INVENTARIS KELAS '+filter.value
+      : 'REKAP INVENTARIS SELURUH KELAS'
+    ));
+
+    const t = el('table');
+    const head = t.createTHead().insertRow();
+
+    [
+      'No','Tanggal','Kelas',
+      'Nama Kitab','Wali Kelas',
+      'Jumlah','Harga Modal',
+      'Nilai Inventaris','Keterangan'
+    ].forEach(h=>head.append(el('th',h)));
+
+    const body = t.createTBody();
+
+    rows.forEach((r,i)=>{
+
+      const tr = body.insertRow();
+
+      [
+        i+1,
+        String(r.tanggal).split('-')
+          .reverse().join('/'),
+        r.nama_kelas,
+        r.nama_kitab,
+        r.nama_wali_kelas || '-',
+        r.jumlah,
+        rupiah(r.harga_modal),
+        rupiah(r.nilai_inventaris),
+        r.keterangan || '-'
+      ].forEach(v=>tr.append(el('td',v)));
+
+    });
+
+    const scroll = el('div');
+    scroll.className = 'scrollInventaris4M2';
+    scroll.append(t);
+    laporan.append(scroll);
+
+    if(!rows.length){
+      laporan.append(el('p',
+        'Belum ada inventaris pada pilihan ini.'
+      ));
+    }
+
+    laporan.append(
+      el('p','Total Kitab : '+
+        rows.reduce((a,r)=>
+          a+Number(r.jumlah),0
+        )+' kitab'),
+
+      el('p','Total Nilai Inventaris : '+
+        rupiah(rows.reduce((a,r)=>
+          a+Number(r.nilai_inventaris),0
+        )))
+    );
+
+    const tanda = el('div');
+    tanda.className = 'ttdInventaris4M2';
+
+    const kiri = el('div');
+    const kanan = el('div');
+
+    const k = daftar.find(x=>
+      String(x.nama_kelas)===filter.value
+    );
+
+    if(filter.value){
+
+      kiri.append(
+        el('div',' '),
+        el('div','Wali Kelas '+filter.value)
+      );
+
+      const ruang = el('div');
+      ruang.style.height='70px';
+      kiri.append(ruang);
+
+      kiri.append(el('strong',
+        namaWaliKelas4F[String(k?.id)]
+        || '(........................)'
+      ));
+
+    }else{
+
+      kiri.append(
+        el('div',' '),
+        el('div','Petugas Inventaris')
+      );
+
+      const ruang = el('div');
+      ruang.style.height='70px';
+      kiri.append(ruang);
+
+      kiri.append(el('strong',
+        profile.nama_lengkap
+      ));
+    }
+
+    kanan.append(
+      el('div','Kendayakan, '+tanggal4H(today())),
+      el('div','Mengetahui, Kepala TPQ MNU Alfalah')
+    );
+
+    const ruang = el('div');
+    ruang.style.height='70px';
+    kanan.append(ruang);
+
+    kanan.append(el('strong',
+      tpq.nama_kepala_tpq
+      || '(........................)'
+    ));
+
+    tanda.append(kiri,kanan);
+    laporan.append(tanda);
+  }
+
+  filter.onchange = tampilkan;
+
+  btn('Cetak / Simpan PDF',()=>{
+    window.print();
+  });
+
+  btn('Kembali',()=>show(m));
+
+  tampilkan();
+};
+
+show = async function(m){
+
+  await menuLama(m);
+
+  versi4M2();
+
+  if(m[1]!=='laporan_stok_kitab'
+    || profile?.role!=='admin'
+    || !profile.disetujui)return;
+
+  $('tools').querySelectorAll('button')
+  .forEach(b=>{
+
+    const nama=b.textContent.trim();
+
+    if(nama==='Laporan inventaris'){
+      b.remove();
+    }
+
+    if(nama==='Inventaris kelas'){
+
+      b.onclick=async()=>{
+
+        b.disabled=true;
+
+        try{
+
+          const kitab=(await read('kitab'))
+            .filter(r=>r.aktif);
+
+          transaksi(
+            m,
+            'Inventaris kelas',
+            'serahkan_inventaris_kitab',
+            [
+              ['p_kitab_id','Kitab',
+                opts(kitab,r=>
+                  r.nama+' | Modal '+
+                  rupiah(r.harga_beli)
+                )
+              ],
+              ['p_kelas_id','Kelas',await kelas()],
+              jumlah(),
+              tanggal(),
+              ['p_keterangan','Keterangan']
+            ]
+          );
+
+        }catch(e){
+          msg(e.message);
+        }finally{
+          b.disabled=false;
+        }
+      };
+    }
+  });
+};
+
+const style=el('style',`
+
+.inventaris4M2{
+  width:100%;
+  box-sizing:border-box;
+}
+
+.inventaris4M2 select{
+  width:100%;
+  margin-bottom:15px;
+}
+
+.scrollInventaris4M2{
+  max-width:100%;
+  overflow-x:auto;
+}
+
+.ttdInventaris4M2{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:20px;
+  margin-top:30px;
+  text-align:center;
+  font-size:13px;
+  break-inside:avoid;
+}
+
+.ttdInventaris4M2 > div{
+  display:grid;
+  grid-template-rows:
+    minmax(22px,auto)
+    minmax(38px,auto)
+    70px auto;
+}
+
+@media print{
+
+  .inventaris4M2 select{
+    display:none!important;
+  }
+
+  .scrollInventaris4M2{
+    overflow:visible!important;
+  }
+
+  #content .inventaris4M2 table{
+    width:100%!important;
+    font-size:10pt!important;
+    border-collapse:collapse;
+  }
+
+  #content .inventaris4M2 td,
+  #content .inventaris4M2 th{
+    padding:5px!important;
+    min-width:0!important;
+    border:1px solid #999!important;
+  }
+
+  .inventaris4M2 td:nth-child(2),
+  .inventaris4M2 td:nth-child(7),
+  .inventaris4M2 td:nth-child(8){
+    white-space:nowrap!important;
+  }
+
+  .ttdInventaris4M2{
+    font-size:11pt;
+    break-inside:avoid;
+  }
+}
+
+`);
+
+document.head.append(style);
+
+window.addEventListener('beforeprint',()=>{
+
+  if(!document.querySelector('.inventaris4M2'))
+    return;
+
+  let halaman=document.getElementById(
+    'halamanInventaris4M2'
+  );
+
+  if(!halaman){
+    halaman=el('style');
+    halaman.id='halamanInventaris4M2';
+  }
+
+  halaman.textContent=
+    '@page{size:A4 landscape;margin:12mm;}';
+
+  document.head.append(halaman);
+});
+
+window.addEventListener('afterprint',()=>{
+  document.getElementById(
+    'halamanInventaris4M2'
+  )?.remove();
+});
+
+function versi4M2(){
+  const p=$('actions').querySelector('p');
+  if(p)p.textContent=
+    'EBOOK ALFALAH • Paket 4M-2';
+}
+
+const startLama=start;
+
+start=async function(){
+  await startLama();
+  versi4M2();
+};
+
+versi4M2();
+
+})();
+
+/* AKHIR PAKET 4M-2 */
