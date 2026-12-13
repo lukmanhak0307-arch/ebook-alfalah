@@ -2252,3 +2252,284 @@ label4J();
 })();
 
 /* AKHIR PAKET 4J */
+/* ===== PAKET 4K-2 RAPOR ALFALAH ===== */
+
+async function rapor4K(m) {
+    const data = await rpc('lihat_rapor_4k', {});
+
+    if (!data || !data.length) {
+        msg('Data rapor belum tersedia.');
+        return;
+    }
+
+    const grup = new Map();
+
+    data.forEach(r => {
+        const id = String(r.riwayat_kelas_id);
+        if (!grup.has(id)) grup.set(id, []);
+        grup.get(id).push(r);
+    });
+
+    const pilihan = [...grup.entries()].map(
+        ([id, rows]) => [
+            id,
+            rows[0].nama_santri +
+            ' | Kelas ' + rows[0].nama_kelas +
+            ' | ' + rows[0].semester +
+            ' | ' + rows[0].tahun_pelajaran
+        ]
+    );
+
+    form(m, 'Pilih Rapor Santri', [
+        ['id', 'Nama santri dan semester', pilihan]
+    ], async v => {
+        tampilRapor4K(m, grup.get(String(v.id)));
+    }, true);
+}
+
+function tampilRapor4K(m, rows) {
+    if (!rows || !rows.length) return;
+
+    const r = rows[0];
+    $('tools').innerHTML = '';
+    $('content').innerHTML = '';
+
+    const root = el('div');
+    root.className = 'rapor4k';
+    $('content').appendChild(root);
+
+    const judul = el('h2', 'LAPORAN HASIL BELAJAR SANTRI');
+    root.appendChild(judul);
+
+    const identitas = el('div');
+    identitas.className = 'identitas4k';
+
+    [
+        ['Nama Santri', r.nama_santri],
+        ['NIS', r.nis],
+        ['Kelas', r.nama_kelas],
+        ['Semester', r.semester],
+        ['Tahun Pelajaran', r.tahun_pelajaran],
+        ['Wali Kelas', r.wali_kelas],
+        ['Status Rapor', r.status_rapor]
+    ].forEach(([k, v]) => {
+        identitas.appendChild(
+            el('div', k + ' : ' + (v ?? '-'))
+        );
+    });
+
+    root.appendChild(identitas);
+
+    const t = el('table');
+    const head = el('thead');
+    const hr = el('tr');
+
+    ['No', 'Mata Pelajaran', 'RH', 'SMT', 'NA', 'Catatan']
+    .forEach(x => hr.appendChild(el('th', x)));
+
+    head.appendChild(hr);
+    t.appendChild(head);
+
+    const body = el('tbody');
+    let total = 0;
+    let jumlah = 0;
+
+    rows.forEach((x, i) => {
+        const tr = el('tr');
+
+        [
+            i + 1,
+            x.pelajaran,
+            x.rh ?? '-',
+            x.smt ?? '-',
+            x.na ?? '-',
+            x.catatan || '-'
+        ].forEach(v => tr.appendChild(el('td', v)));
+
+        body.appendChild(tr);
+
+        if (x.na !== null && x.na !== undefined) {
+            total += Number(x.na);
+            jumlah++;
+        }
+    });
+
+    t.appendChild(body);
+    root.appendChild(t);
+
+    root.appendChild(el('p',
+        'Jumlah Nilai Akhir : ' +
+        (jumlah ? Number(total.toFixed(2)) : '-')
+    ));
+
+    root.appendChild(el('p',
+        'Rata-rata : ' +
+        (jumlah ? (total / jumlah).toFixed(2) : '-')
+    ));
+
+    root.appendChild(el('p',
+        'Keterangan: RH = Rata-rata Harian, ' +
+        'SMT = Nilai Semester, NA = Nilai Akhir.'
+    ));
+
+    root.appendChild(el('p',
+        'Nilai lengkap: ' + jumlah +
+        ' dari ' + rows.length + ' mata pelajaran.'
+    ));
+
+    const grafik = el('div');
+    grafik.className = 'grafik4k';
+
+    grafik.appendChild(
+        el('h3', 'Grafik Nilai Akhir')
+    );
+
+    rows.forEach(x => {
+        grafik.appendChild(el('div',
+            x.pelajaran + ' : ' + (x.na ?? '-')
+        ));
+
+        if (x.na == null) return;
+
+        const track = el('div');
+        track.className = 'track4k';
+
+        const bar = el('div');
+        bar.className = 'bar4k';
+        bar.style.width =
+            Math.max(0, Math.min(100, Number(x.na))) + '%';
+
+        track.appendChild(bar);
+        grafik.appendChild(track);
+    });
+
+    root.appendChild(grafik);
+
+    const ttd = el('div');
+    ttd.className = 'ttd4k';
+
+    [
+        ['Orang Tua / Wali Santri', '(........................)'],
+        ['Wali Kelas', r.wali_kelas || '(........................)'],
+        ['Mengetahui, Kepala TPQ', 'Ustad Uji Coba']
+    ].forEach(([jabatan, nama]) => {
+        const d = el('div');
+        d.appendChild(el('div', jabatan));
+
+        const ruang = el('div');
+        ruang.style.height = '65px';
+        d.appendChild(ruang);
+
+        const n = el('b', nama);
+        d.appendChild(n);
+        ttd.appendChild(d);
+    });
+
+    root.appendChild(ttd);
+
+    if (r.status_rapor !== 'Terbit') {
+        root.appendChild(el('p',
+            'DRAFT — Rapor belum diterbitkan.'
+        ));
+    }
+
+    btn('Cetak / Simpan PDF', () => window.print());
+    btn('Kembali', () => show(m));
+}
+
+const style4K = document.createElement('style');
+
+style4K.textContent = `
+.rapor4k {
+    color: #111;
+    background: white;
+    padding: 12px;
+    font-size: 14px;
+}
+.rapor4k h2 {
+    text-align: center;
+    font-size: 18px;
+    color: #075525;
+}
+.identitas4k {
+    line-height: 1.8;
+    margin-bottom: 15px;
+}
+.rapor4k table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.rapor4k th,
+.rapor4k td {
+    border: 1px solid #888;
+    padding: 7px;
+    min-width: 0;
+}
+.rapor4k th {
+    background: #e0eee3;
+}
+.grafik4k {
+    margin: 20px 0;
+}
+.track4k {
+    height: 12px;
+    background: #e5e5e5;
+    margin: 4px 0 10px;
+}
+.bar4k {
+    height: 100%;
+    background: #198754;
+}
+.ttd4k {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    text-align: center;
+    margin-top: 30px;
+    font-size: 12px;
+}
+@media print {
+    .rapor4k {
+        padding: 0;
+        font-size: 11pt;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+    .rapor4k table {
+        width: 100% !important;
+    }
+    .rapor4k tr,
+    .ttd4k {
+        break-inside: avoid;
+    }
+    .grafik4k {
+        display: none;
+    }
+    .rapor4k th,
+    .rapor4k td {
+        padding: 6px;
+    }
+}
+`;
+
+document.head.appendChild(style4K);
+
+const showSebelum4K = show;
+
+show = async function(m) {
+    await showSebelum4K(m);
+
+    if (
+        m[1] === 'laporan_nilai_rapor' &&
+        profile &&
+        profile.disetujui
+    ) {
+        btn('Rapor Santri 4K', () => rapor4K(m));
+    }
+};
+
+document.querySelectorAll('#actions p').forEach(p => {
+    p.textContent = 'EBOOK ALFALAH • Paket 4K';
+});
+
+/* ===== AKHIR PAKET 4K-2 ===== */
