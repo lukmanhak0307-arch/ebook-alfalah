@@ -2533,3 +2533,237 @@ document.querySelectorAll('#actions p').forEach(p => {
 });
 
 /* ===== AKHIR PAKET 4K-2 ===== */
+/* ===== PAKET 4L ===== */
+
+const tampilLama4L = tampilRapor4K;
+
+tampilRapor4K = function(m, rows) {
+    tampilLama4L(m, rows);
+
+    const root = document.querySelector('.rapor4k');
+    if (!root || !rows.length) return;
+
+    const r = rows[0];
+    const ttd = root.querySelector('.ttd4k');
+
+    document.body.classList.add('cetakRapor4L');
+
+    const tanggal = el('p');
+    tanggal.className = 'tanggal4l';
+
+    const formatTanggal = r.tanggal_terbit
+        ? new Date(
+            r.tanggal_terbit + 'T00:00:00'
+          ).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          })
+        : '........................';
+
+    tanggal.textContent = 'Kendayakan, ' + formatTanggal;
+
+    if (ttd) {
+        root.insertBefore(tanggal, ttd);
+
+        const nama = ttd.querySelectorAll('b');
+
+        if (nama[2]) {
+            nama[2].textContent = '(........................)';
+        }
+
+        rpc('identitas_tpq_4l', {}).then(data => {
+            const tpq = data && data[0];
+
+            if (tpq && nama[2]) {
+                nama[2].textContent =
+                    tpq.nama_kepala_tpq ||
+                    '(........................)';
+            }
+        }).catch(() => {
+            msg('Identitas kepala TPQ belum dapat dimuat.');
+        });
+    }
+
+    const perkembangan = el('div');
+    perkembangan.className = 'perkembangan4l';
+
+    perkembangan.appendChild(
+        el('h3', 'Perkembangan Nilai Antarsemester')
+    );
+
+    const isi = el('div', 'Memuat data...');
+    perkembangan.appendChild(isi);
+
+    if (ttd) {
+        root.insertBefore(perkembangan, tanggal);
+    } else {
+        root.appendChild(perkembangan);
+    }
+
+    rpc('lihat_rapor_4k', {}).then(data => {
+        isi.innerHTML = '';
+
+        const grup = new Map();
+
+        data.filter(x =>
+            String(x.santri_id) === String(r.santri_id)
+            && x.status_rapor === 'Terbit'
+        ).forEach(x => {
+            const id = String(x.semester_id);
+
+            if (!grup.has(id)) {
+                grup.set(id, {
+                    tahun: x.tahun_pelajaran,
+                    semester: x.semester,
+                    total: 0,
+                    jumlah: 0,
+                    pelajaran: 0
+                });
+            }
+
+            const g = grup.get(id);
+            g.pelajaran++;
+
+            if (x.na != null) {
+                g.total += Number(x.na);
+                g.jumlah++;
+            }
+        });
+
+        const hasil = [...grup.values()]
+            .filter(g =>
+                g.jumlah > 0 &&
+                g.jumlah === g.pelajaran
+            )
+            .sort((a,b) =>
+                a.tahun.localeCompare(b.tahun) ||
+                Number(a.semester === 'Genap') -
+                Number(b.semester === 'Genap')
+            );
+
+        if (hasil.length < 2) {
+            isi.appendChild(el('p',
+                'Perbandingan tersedia setelah minimal ' +
+                'dua semester diterbitkan.'
+            ));
+        }
+
+        hasil.forEach(g => {
+            const rata = g.total / g.jumlah;
+
+            isi.appendChild(el('p',
+                g.tahun + ' - ' + g.semester +
+                ' : ' + rata.toFixed(2)
+            ));
+
+            const track = el('div');
+            track.className = 'track4k';
+
+            const bar = el('div');
+            bar.className = 'bar4k';
+            bar.style.width =
+                Math.max(0, Math.min(100, rata)) + '%';
+
+            track.appendChild(bar);
+            isi.appendChild(track);
+        });
+
+    }).catch(() => {
+        isi.textContent =
+            'Data perkembangan belum dapat dimuat.';
+    });
+};
+
+const style4L = document.createElement('style');
+
+style4L.textContent = `
+.identitas4k {
+    line-height: 1.65;
+}
+.tanggal4l {
+    text-align: right;
+    margin-top: 24px;
+    font-size: 13px;
+}
+.ttd4k {
+    margin-top: 12px;
+    align-items: start;
+}
+.ttd4k > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 125px;
+}
+.perkembangan4l {
+    margin-top: 24px;
+    margin-bottom: 20px;
+}
+@media print {
+    body.cetakRapor4L:has(.rapor4k) #panel > h2,
+    body.cetakRapor4L:has(.rapor4k) #panel > h3 {
+        display: none !important;
+    }
+    .perkembangan4l,
+    .grafik4k {
+        display: none !important;
+    }
+    .tanggal4l {
+        font-size: 10pt;
+    }
+    .ttd4k {
+        break-inside: avoid;
+    }
+}
+`;
+
+document.head.appendChild(style4L);
+
+function versi4L() {
+    document.querySelectorAll('#actions p')
+        .forEach(p => {
+            p.textContent =
+                'EBOOK ALFALAH • Paket 4L';
+        });
+}
+
+const showLama4L = show;
+
+show = async function(m) {
+    document.body.classList.remove('cetakRapor4L');
+
+    await showLama4L(m);
+
+    versi4L();
+
+    if (m[1] === 'laporan_nilai_rapor') {
+        $('tools').querySelectorAll('button')
+            .forEach(b => {
+                const nama = b.textContent.trim();
+
+                if (
+                    nama === 'Cetak rapor per santri' ||
+                    nama === 'Rapor per santri' ||
+                    nama === 'Cetak / Simpan PDF'
+                ) {
+                    b.remove();
+                }
+
+                if (nama === 'Rapor Santri 4K') {
+                    b.textContent = 'Lihat Rapor Santri';
+                }
+            });
+    }
+};
+
+const startLama4L = start;
+
+start = async function() {
+    await startLama4L();
+    versi4L();
+};
+
+versi4L();
+
+/* ===== AKHIR PAKET 4L ===== */
