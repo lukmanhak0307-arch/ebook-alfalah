@@ -2861,3 +2861,156 @@ window.addEventListener(
 ratakanTanggalRapor4L2();
 
 /* AKHIR PAKET 4L-2 */
+/* PAKET 4M-1 */
+
+const showLama4M = show;
+
+async function laporanInventaris4M(m) {
+  const data = await read("laporan_inventaris_kitab");
+
+  $("heading").textContent = "INVENTARIS KITAB KELAS";
+  $("tools").replaceChildren();
+  $("content").replaceChildren();
+
+  const area = $("content");
+  const filter = document.createElement("select");
+
+  filter.add(new Option("Semua Kelas", ""));
+
+  const daftar = await read("kelas");
+
+  daftar.sort((a,b) =>
+    String(a.nama_kelas).localeCompare(
+      String(b.nama_kelas), "id", {numeric:true}
+    )
+  );
+
+  daftar.forEach(k => {
+    filter.add(new Option(
+      "Kelas " + k.nama_kelas,
+      k.nama_kelas
+    ));
+  });
+
+  area.appendChild(filter);
+
+  const laporan = document.createElement("div");
+  area.appendChild(laporan);
+
+  const rp = n => "Rp " +
+    Number(n || 0).toLocaleString("id-ID");
+
+  function tampilkan() {
+    laporan.replaceChildren();
+
+    const rows = data.filter(r =>
+      !filter.value ||
+      String(r.nama_kelas) === filter.value
+    );
+
+    laporan.appendChild(el("h3",
+      filter.value
+        ? "INVENTARIS KELAS " + filter.value
+        : "REKAP INVENTARIS SELURUH KELAS"
+    ));
+
+    const t = document.createElement("table");
+    const head = t.createTHead().insertRow();
+
+    [
+      "No", "Tanggal", "Kelas",
+      "Nama Kitab", "Wali Kelas",
+      "Jumlah", "Harga Modal",
+      "Nilai Inventaris", "Keterangan"
+    ].forEach(s => head.appendChild(el("th",s)));
+
+    const body = t.createTBody();
+
+    rows.forEach((r,i) => {
+      const tr = body.insertRow();
+
+      [
+        i+1,
+        r.tanggal,
+        r.nama_kelas,
+        r.nama_kitab,
+        r.nama_wali_kelas || "-",
+        r.jumlah,
+        rp(r.harga_modal),
+        rp(r.nilai_inventaris),
+        r.keterangan || "-"
+      ].forEach(v =>
+        tr.appendChild(el("td",String(v)))
+      );
+    });
+
+    laporan.appendChild(t);
+
+    laporan.appendChild(el("p",
+      "Total Kitab : " +
+      rows.reduce((a,r)=>a+Number(r.jumlah),0)
+      + " kitab"
+    ));
+
+    laporan.appendChild(el("p",
+      "Total Nilai Inventaris : " +
+      rp(rows.reduce((a,r)=>
+        a+Number(r.nilai_inventaris),0))
+    ));
+  }
+
+  filter.onchange = tampilkan;
+
+  btn("Cetak / Simpan PDF", () => {
+    area.classList.add("cetakInventaris4M");
+    try {
+      window.print();
+    } finally {
+      area.classList.remove("cetakInventaris4M");
+    }
+  });
+
+  btn("Kembali", () => show(m));
+
+  tampilkan();
+}
+
+show = async function(m) {
+  await showLama4M(m);
+
+  if (
+    profile &&
+    profile.role === "admin" &&
+    profile.disetujui &&
+    m[1] === "laporan_stok_kitab"
+  ) {
+    btn("Rekap Inventaris Kelas",
+      () => laporanInventaris4M(m)
+    );
+  }
+};
+
+const style4M = document.createElement("style");
+
+style4M.textContent = `
+@media print {
+  #content.cetakInventaris4M select {
+    display:none !important;
+  }
+  #content.cetakInventaris4M table {
+    width:100% !important;
+    font-size:9pt !important;
+    border-collapse:collapse;
+  }
+  #content.cetakInventaris4M td,
+  #content.cetakInventaris4M th {
+    padding:4px !important;
+    min-width:0 !important;
+    border:1px solid #999;
+  }
+}
+`;
+
+document.head.appendChild(style4M);
+
+/* AKHIR PAKET 4M-1 */
