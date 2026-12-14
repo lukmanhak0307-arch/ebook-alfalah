@@ -4277,3 +4277,95 @@ versi5B();
 })();
 
 /* AKHIR PAKET 5B-4 */
+/* PAKET 5D - PENYEMPURNAAN ADMINISTRASI */
+
+(function(){
+
+  const bandingKelas=(a,b)=>
+    String(a??'').localeCompare(
+      String(b??''),'id',{numeric:true}
+    );
+
+  const kelasLama5D=kelas;
+
+  kelas=async function(){
+    const data=await kelasLama5D();
+    return data.sort((a,b)=>
+      bandingKelas(a[1],b[1])
+    );
+  };
+
+  const tableLama5D=table;
+
+  table=function(rows){
+
+    if(Array.isArray(rows)&&rows.length){
+
+      const judul=$('heading').textContent.trim();
+
+      if(judul==='Data Kelas'){
+        rows=[...rows].sort((a,b)=>
+          bandingKelas(a.nama_kelas,b.nama_kelas)
+        );
+      }
+
+      if(judul==='Data Santri'&&
+        'Kelas' in rows[0]){
+
+        rows=[...rows].sort((a,b)=>{
+
+          if(a.Kelas==='-'&&b.Kelas!=='-')
+            return 1;
+
+          if(b.Kelas==='-'&&a.Kelas!=='-')
+            return -1;
+
+          return bandingKelas(a.Kelas,b.Kelas)
+            ||bandingKelas(
+              a['Nama lengkap'],
+              b['Nama lengkap']
+            );
+        });
+      }
+    }
+
+    return tableLama5D(rows);
+  };
+
+  const kolomDukuh=[
+    'dukuh',
+    'dukuh_orang_tua',
+    'dukuh_wali'
+  ];
+
+  for(let i=fields4b.length-1;i>=0;i--){
+    if(kolomDukuh.includes(fields4b[i][0])){
+      fields4b.splice(i,1);
+    }
+  }
+
+  function versi5D(){
+    const p=$('actions').querySelector('p');
+    if(p)p.textContent=
+      'EBOOK ALFALAH • Paket 5D';
+  }
+
+  const startLama5D=start;
+
+  start=async function(){
+    await startLama5D();
+    versi5D();
+  };
+
+  const showLama5D=show;
+
+  show=async function(m){
+    await showLama5D(m);
+    versi5D();
+  };
+
+  versi5D();
+
+})();
+
+/* AKHIR PAKET 5D */
