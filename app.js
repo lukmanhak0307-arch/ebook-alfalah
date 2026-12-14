@@ -4369,3 +4369,68 @@ versi5B();
 })();
 
 /* AKHIR PAKET 5D */
+
+
+/* PAKET 6B - NAVIGASI SURAT DAN PSB */
+(function(){
+  const daftar = [
+    ['Surat Masuk','surat_masuk',['nomor_agenda','nomor_surat','tanggal_diterima','pengirim','perihal','status']],
+    ['Surat Keluar','surat_keluar',['nomor_surat','tanggal_surat','tujuan','perihal','status']],
+    ['Buat Surat',null,[]],
+    ['Template Surat','template_surat',['kode','nama','judul','aktif']],
+    ['Arsip Surat','surat_keluar',['nomor_surat','tanggal_surat','tujuan','perihal','status']],
+    ['Formulir Pendaftaran',null,[]],
+    ['Data Calon Santri','pendaftaran_santri',['nomor_pendaftaran','tanggal_pendaftaran','nama_lengkap','status']],
+    ['Pengaturan Biaya','pengaturan_biaya_pendaftaran',['nama','nominal','aktif']],
+    ['Pembayaran Pendaftaran','laporan_pembayaran_pendaftaran',['nomor_pendaftaran','nama_lengkap','total_biaya','total_dibayar','sisa_tagihan','status_pembayaran']],
+    ['Penyerahan Kitab','penyerahan_kitab_psb',['id','rincian_biaya_id','penjualan_kitab_id','tanggal']],
+    ['Aktivasi Santri','pendaftaran_santri',['nomor_pendaftaran','nama_lengkap','status']],
+    ['Rekap Pendaftaran','laporan_pembayaran_pendaftaran',['nomor_pendaftaran','nama_lengkap','status_pendaftaran','total_biaya','total_dibayar','sisa_tagihan','status_pembayaran']]
+  ];
+  const boleh=()=>profile?.role==='admin' && profile.disetujui===true && !$('app').hidden;
+  let giliran=0;
+  function versi(){const p=$('actions').querySelector('p');if(p)p.textContent='EBOOK ALFALAH • Paket 6B';}
+  async function buka(item){
+    if(!boleh())throw Error('Akses ditolak');
+    const token=++giliran;
+    const [judul,sumber,kolom]=item;
+    $('heading').textContent=judul;
+    $('tools').replaceChildren();
+    $('content').replaceChildren(el('p','Memuat...'));
+    btn('Muat ulang',()=>buka(item));
+    btn('Kembali ke menu',()=>{$('actions').scrollIntoView({block:'start'});});
+    $('panel').scrollIntoView({block:'start'});
+    if(!sumber){$('content').replaceChildren(el('p','Menu tersedia. Formulir dan fungsi simpan akan dipasang pada tahap berikutnya.'));return;}
+    try{
+      let q=db.from(sumber).select(kolom.join(',')).limit(1000);
+      if(judul==='Arsip Surat')q=q.eq('status','diarsipkan');
+      if(judul==='Aktivasi Santri')q=q.in('status',['pendaftar','diverifikasi']);
+      const rows=await query(q);
+      if(token!==giliran||!boleh()||$('heading').textContent!==judul)return;
+      const area=$('content');area.replaceChildren(el('p','Tahap 6B: tampilan baca saja. Maksimal 1.000 baris.'));
+      if(!rows.length){area.append(el('p','Belum ada data.'));return;}
+      const t=el('table'),head=t.createTHead().insertRow();
+      kolom.forEach(k=>head.append(el('th',k.replaceAll('_',' '))));
+      const body=t.createTBody();
+      rows.forEach(r=>{const tr=body.insertRow();kolom.forEach(k=>tr.append(el('td',r[k]==null?'—':String(r[k]))));});
+      area.append(t);
+    }catch(e){if(token===giliran&&boleh()&&$('heading').textContent===judul)$('content').replaceChildren(el('p','Gagal memuat: '+e.message));}
+  }
+  const showLama=show;
+  show=async function(m){++giliran;await showLama(m);versi();};
+  function pasang(){
+    if(!boleh())return;
+    const menu=$('menu');
+    for(const item of daftar){
+      if(!menu.querySelector('[data-menu6b="'+item[0]+'"]')){
+        const b=btn(item[0],()=>buka(item),menu);b.dataset.menu6b=item[0];
+      }
+    }
+    versi();
+  }
+  const startLama=start;
+  start=async function(){++giliran;await startLama();pasang();};
+  new MutationObserver(pasang).observe($('menu'),{childList:true});
+  pasang();versi();
+})();
+/* AKHIR PAKET 6B */
