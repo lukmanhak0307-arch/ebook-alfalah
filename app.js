@@ -4504,3 +4504,24 @@ document.head.append(el('style','.surat6c{background:white;color:#111;padding:20
  document.head.append(el('style','.psb-card{border:1px solid #cbd9ce;border-radius:12px;padding:12px;margin:12px 0;overflow-wrap:anywhere}.psb-card h3,.psb-card p{margin:6px 0}.psb-buttons{display:flex;flex-wrap:wrap;gap:8px}.psb-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.psb-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;overflow-wrap:anywhere}.psb-detail dt{font-weight:bold}.psb-detail dd{margin:0;white-space:pre-wrap}'));
  $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!['Formulir Pendaftaran','Data Calon Santri'].includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');(b.dataset.menu6b==='Formulir Pendaftaran'?form():list()).catch(e=>msg(e.message));},true);
 })();
+
+/* PAKET 6E.1 — Pengaturan tarif PSB */
+(function(){
+ const allowed=()=>profile?.role==='admin'&&profile.disetujui===true&&!$('app').hidden;
+ const title='Pengaturan Biaya', money=n=>'Rp '+Number(n).toLocaleString('id-ID');
+ let serial=0;
+ async function open(){
+  if(!allowed())throw Error('Akses ditolak');const token=++serial;
+  $('heading').textContent=title;$('tools').replaceChildren();const area=$('content');area.replaceChildren(el('p','Memuat tarif...'));
+  btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));btn('Muat ulang',open);$('panel').scrollIntoView({block:'start'});
+  const rows=await query(db.from('pengaturan_biaya_pendaftaran').select('id,kode,nama,nominal,aktif,urutan').order('urutan').order('id'));
+  if(token!==serial||!allowed()||$('heading').textContent!==title)return;
+  area.replaceChildren(el('p','Tarif berlaku untuk pendaftaran baru. Rincian biaya pendaftar sebelumnya tidak berubah.'));
+  const f=el('form'), fields=[];
+  for(const r of rows){const card=el('div');card.className='psb-card';card.append(el('h3',r.nama));const l=el('label','Nominal (Rp)'),i=el('input');i.type='number';i.min='0';i.max='999999999999';i.step='1';i.required=true;i.inputMode='numeric';i.value=String(r.nominal);l.append(i);const sl=el('label','Status'),s=el('select');s.append(new Option('Aktif','true'),new Option('Nonaktif','false'));s.value=String(r.aktif);sl.append(s);card.append(l,sl);f.append(card);fields.push({r,i,s});}
+  const total=el('h3');function calc(){total.textContent='Total tarif aktif: '+money(fields.reduce((a,x)=>a+(x.s.value==='true'&&x.i.validity.valid?Number(x.i.value):0),0));}f.oninput=calc;f.onchange=calc;calc();f.append(total,el('p','Total ini untuk satu unit setiap komponen aktif; rincian kitab dapat berbeda menurut pilihan dan jumlah.'));
+  const save=el('button','Simpan Pengaturan');save.type='submit';f.append(save);area.append(f);
+  f.onsubmit=async e=>{e.preventDefault();if(!allowed()||save.disabled||!f.reportValidity())return;const changes=fields.filter(x=>Number(x.i.value)!==Number(x.r.nominal)||(x.s.value==='true')!==x.r.aktif);if(!changes.length){msg('Tidak ada perubahan.');return;}if(!confirm('Simpan tarif untuk pendaftaran baru?'))return;save.disabled=true;for(const x of fields){x.i.disabled=true;x.s.disabled=true;}let done=0;try{for(const x of changes){if(!allowed())throw Error('Akses ditolak');const v={nominal:Number(x.i.value),aktif:x.s.value==='true'};await query(db.from('pengaturan_biaya_pendaftaran').update(v).eq('id',x.r.id).eq('nominal',x.r.nominal).eq('aktif',x.r.aktif).select('id').single());Object.assign(x.r,v);done++;}msg('Pengaturan biaya berhasil disimpan.');}catch(err){msg('Tersimpan '+done+' dari '+changes.length+' perubahan. '+err.message+' — muat ulang sebelum mencoba lagi.');}finally{save.disabled=false;for(const x of fields){x.i.disabled=false;x.s.disabled=false;}}};
+ }
+ $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||b.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');open().catch(e=>msg(e.message));},true);
+})();
