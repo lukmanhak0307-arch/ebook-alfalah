@@ -178,6 +178,7 @@ $('heading').textContent='Keterangan Diri Santri';
 $('tools').replaceChildren();
 $('content').replaceChildren();
 
+let fotoCetak=null;
 if(r.foto_url&&profile.role==='admin'){
 const {data,error}=await db.storage
 .from('foto-santri')
@@ -186,6 +187,7 @@ const {data,error}=await db.storage
 if(!error&&data){
 const img=el('img');
 img.src=data.signedUrl;
+fotoCetak=data.signedUrl;
 img.alt='Pasfoto santri';
 img.style.cssText=
 'width:113px;height:151px;object-fit:cover;display:block;margin:12px auto';
@@ -207,7 +209,7 @@ tr.append(el('td','Status santri'),
 el('td',r.status||'-'));
 t.append(tr);
 
-btn('Cetak / Simpan PDF',()=>window.print());
+btn('Cetak / Simpan PDF',()=>cetakBiodata6H5(r,fotoCetak));
 btn('Kembali',()=>show(m));
 }
 
@@ -4744,3 +4746,20 @@ document.head.append(el('style','.surat6c{background:white;color:#111;padding:20
 document.head.append(el('style','.foto6h{margin:10px 0 10px auto;width:30mm;height:40mm;border:1px solid #555;display:flex;align-items:center;justify-content:center}.judul6h{text-align:center}.surat6c .meta6c5 span:first-child{white-space:normal}'));
 
 document.head.append(el('style',`.body6h1{font:12px/1.35 Arial,sans-serif}.body6h1 h3{font-size:16px;margin:8px 0 2px}.year6h1{text-align:center;font-weight:bold;margin-bottom:12px}.reg6h1{display:flex;justify-content:space-between;gap:8px;font-weight:bold;margin-bottom:8px;flex-wrap:wrap}.row6h1{display:grid;grid-template-columns:36% 10px minmax(0,1fr);gap:3px;margin:2px 0;align-items:start}.bottom6h1{display:grid;grid-template-columns:minmax(0,1fr) 30mm;gap:12px;margin-top:12px}.bottom6h1 .foto6h{margin:0;width:30mm;height:40mm;box-sizing:border-box}.bottom6h1 img{width:100%;height:100%;object-fit:cover}.fees6h1 .row6h1{grid-template-columns:56% 10px minmax(0,1fr)}.total6h1{font-weight:bold}.signs6h1{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin:14px 0 8px;gap:8px}.signs6h1 span{display:block;margin-top:42px}.note6h1,.start6h1{margin:3px 0}@media(max-width:480px){.body6h1{font-size:10px}.bottom6h1{grid-template-columns:minmax(0,1fr) 72px}.bottom6h1 .foto6h{width:72px;height:96px}.row6h1{grid-template-columns:40% 7px minmax(0,1fr);gap:2px}}`));
+
+/* 6H5: biodata cetak ringkas, tanpa mengubah data */
+async function cetakBiodata6H5(r,foto){
+ const w=window.open('','_blank'); if(!w){msg('Izinkan pop-up untuk mencetak.');return;}
+ try{
+ const p=await pengaturan4E();
+ const d=w.document; d.open();d.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Biodata Santri</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;font:10.5pt/1.3 Arial,sans-serif;color:#111}header{display:flex;align-items:center;justify-content:space-between;gap:10mm;border-bottom:4px double #075525;padding-bottom:3mm;text-align:right}header img{width:23mm;height:23mm;object-fit:contain}header b,header strong{color:#075525}h1{text-align:center;font-size:14pt;margin:5mm 0} .baris{display:grid;grid-template-columns:66mm 3mm minmax(0,1fr);gap:1mm;padding:1mm 0;break-inside:avoid}.baris span:last-child{overflow-wrap:anywhere}.bawah{display:grid;grid-template-columns:minmax(0,1fr) 30mm;gap:5mm;align-items:end;break-inside:avoid}.foto{width:30mm;height:40mm;border:1px solid #555;display:flex;align-items:center;justify-content:center}.foto img{width:100%;height:100%;object-fit:cover} @media screen{body{padding:12mm;max-width:210mm;margin:auto}}</style></head><body></body></html>');d.close();
+ const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);
+ const title=d.createElement('h1');title.textContent='KETERANGAN DIRI SANTRI';d.body.append(title);
+ const gabung=(...v)=>v.filter(x=>x!=null&&String(x).trim()).join(', ')||'-';
+ const alamat=(suffix='')=>gabung(r['alamat'+suffix],r['dukuh'+suffix],r['desa'+suffix],r['kecamatan'+suffix],r['kabupaten'+suffix]);
+ const rows=[['Nomor Induk Santri',r.nis],['NIK',r.nik],['Nama lengkap',r.nama_lengkap],['Jenis kelamin',r.jenis_kelamin],['Tempat / tanggal lahir',gabung(r.tempat_lahir,r.tanggal_lahir?tanggal4b(r.tanggal_lahir):'')],['Alamat santri',alamat()],['Anak ke',r.anak_ke],['Status dalam keluarga',r.status_dalam_keluarga],['Kelas saat masuk',r.kelas_saat_masuk],['Tanggal masuk TPQ',tanggal4b(r.tanggal_masuk)],['Tahun masuk',r.tahun_masuk],['Asal TPQ',r.asal_tpq],['Nama ayah',r.nama_ayah],['Nama ibu',r.nama_ibu],['Alamat orang tua',alamat('_orang_tua')],['Pekerjaan ayah',r.pekerjaan_ayah],['Pekerjaan ibu',r.pekerjaan_ibu],['Nama wali',r.nama_wali],['Alamat wali',alamat('_wali')],['Pekerjaan wali',r.pekerjaan_wali],['Nomor HP wali',r.no_hp_wali],['Status santri',r.status]];
+ function row(pair,i){const a=d.createElement('div');a.className='baris';for(const v of [(i+1)+'. '+pair[0],':',pair[1]??'-']){const b=d.createElement('span');b.textContent=String(v).trim()||'-';a.append(b);}return a;}
+ rows.slice(0,17).forEach((v,i)=>d.body.append(row(v,i)));const bottom=d.createElement('div');bottom.className='bawah';const left=d.createElement('div');rows.slice(17).forEach((v,i)=>left.append(row(v,i+17)));const box=d.createElement('div');box.className='foto';if(foto){const im=d.createElement('img');im.src=foto;im.alt='Foto santri';box.append(im);}else box.textContent='Foto 3 × 4';bottom.append(left,box);d.body.append(bottom);
+ await Promise.all(Array.from(d.images).map(im=>im.decode().catch(()=>{})));w.focus();w.print();
+ }catch(e){w.close();msg(e.message);}
+}
