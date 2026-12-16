@@ -4521,18 +4521,37 @@ document.head.append(el('style','.surat6c{background:white;color:#111;padding:20
   const title='Rincian Tagihan Pendaftaran';page(title);btn('Kembali',back);btn('Muat ulang',()=>tagihan(id,back));
   const area=$('content'),loading=el('p','Memuat rincian tagihan...');area.append(loading);
   const [summary,rows]=await Promise.all([
-   query(db.from('laporan_pembayaran_pendaftaran').select('nomor_pendaftaran,nama_lengkap,total_biaya,total_dibayar,sisa_tagihan,status_pembayaran').eq('pendaftaran_id',id).single()),
-   query(db.from('rincian_biaya_pendaftaran').select('id,nama_biaya,jumlah,nominal,total').eq('pendaftaran_id',id).order('id'))
+   query(db.from('laporan_pembayaran_pendaftaran').select('nomor_pendaftaran,nama_lengkap,total_biaya,total_dibayar,sisa_tagihan,status_pembayaran,status_pendaftaran').eq('pendaftaran_id',id).single()),
+   query(db.from('rincian_biaya_pendaftaran').select('id,nama_biaya,jumlah,nominal,total,kode_biaya,kitab_id').eq('pendaftaran_id',id).order('id'))
   ]);
   if(!allowed()||!loading.isConnected||$('heading').textContent!==title)return;
   area.replaceChildren();const identity=el('div');identity.className='psb-card';identity.append(el('h3',summary.nama_lengkap),el('p',summary.nomor_pendaftaran));area.append(identity);
   const details=el('div');details.className='psb-card';details.append(el('h3','Komponen biaya'));
   if(!rows.length)details.append(el('p','Belum ada rincian biaya.'));
   for(const r of rows){const dl=el('dl');dl.className='psb-detail';dl.append(el('dt',r.nama_biaya),el('dd',rupiah(r.total)),el('dt','Jumlah × tarif'),el('dd',String(r.jumlah)+' × '+rupiah(r.nominal)));details.append(dl,el('hr'));}area.append(details);
+  const book=rows.find(r=>r.kode_biaya==='KITAB');
+  if(book&&['pendaftar','diverifikasi'].includes(summary.status_pendaftaran)){
+   const box=el('div');box.className='psb-card';box.append(el('h3','Pilihan kitab'),el('p',book.kitab_id?'Kitab: '+book.nama_biaya:'Jenis kitab belum dipilih.'));
+   btn('Pilih / Ubah Kitab',async()=>{
+    const [books,paid]=await Promise.all([query(db.from('kitab').select('id,nama,harga_jual').eq('aktif',true).gt('harga_jual',0).order('nama')),query(db.from('rincian_pembayaran_pendaftaran').select('id').eq('rincian_biaya_id',book.id).limit(1))]);
+    if(!box.isConnected||!allowed())return;
+    if(paid.length){msg('Kitab sudah dibayar dan tidak dapat diubah.');return;}
+    if(!books.length){msg('Tidak ada kitab aktif dengan harga valid.');return;}
+    box.replaceChildren(el('h3','Pilih / Ubah Kitab'));
+    const f=el('form'),sel=el('select'),qty=el('input'),preview=el('p'),save=el('button','Simpan pilihan kitab');
+    sel.required=true;sel.append(new Option('Pilih jenis kitab',''));for(const k of books)sel.append(new Option(k.nama+' — '+rupiah(k.harga_jual),String(k.id)));sel.value=book.kitab_id?String(book.kitab_id):'';
+    qty.type='number';qty.min='1';qty.max='2147483647';qty.step='1';qty.required=true;qty.inputMode='numeric';qty.value=String(book.jumlah||1);
+    const l1=el('label','Jenis kitab'),l2=el('label','Jumlah kitab');l1.append(sel);l2.append(qty);save.type='submit';f.append(l1,l2,preview,save);box.append(f);
+    const cancel=btn('Batal',()=>tagihan(id,back),box);
+    function calc(){const k=books.find(x=>String(x.id)===sel.value),n=Number(qty.value),total=k?Number(k.harga_jual)*n:0;const valid=!!k&&qty.validity.valid&&Number.isSafeInteger(total)&&Number.isSafeInteger(Number(summary.total_biaya)-Number(book.total)+total);save.disabled=!valid;preview.textContent=valid?'Harga satuan: '+rupiah(k.harga_jual)+' | Biaya kitab: '+rupiah(total)+' | Total tagihan baru: '+rupiah(Number(summary.total_biaya)-Number(book.total)+total):'Pilih kitab dan jumlah yang valid.';return valid;}
+    sel.onchange=qty.oninput=calc;calc();
+    f.onsubmit=async e=>{e.preventDefault();if(!allowed()||save.disabled||!calc())return;if(!confirm('Simpan pilihan kitab dan perbarui tagihan?'))return;save.disabled=sel.disabled=qty.disabled=cancel.disabled=true;try{await rpc('pilih_kitab_psb',{p_pendaftaran_id:id,p_kitab_id:Number(sel.value),p_jumlah:Number(qty.value)});if(box.isConnected&&allowed()){await tagihan(id,back);msg('Pilihan kitab berhasil disimpan.');}}catch(err){msg(err.message);if(box.isConnected){sel.disabled=qty.disabled=cancel.disabled=false;calc();}}};
+   },box);area.append(box);
+  }
   const totals=el('div');totals.className='psb-card';totals.append(el('h3','Ringkasan pembayaran'));const dl=el('dl');dl.className='psb-detail';
   const labels={tidak_ada_tagihan:'Tidak ada tagihan',belum_bayar:'Belum bayar',cicilan:'Cicilan',lunas:'Lunas'};
   for(const [k,v] of [['Total tagihan',rupiah(summary.total_biaya)],['Total dibayar',rupiah(summary.total_dibayar)],['Sisa tagihan',rupiah(summary.sisa_tagihan)],['Status pembayaran',labels[summary.status_pembayaran]||summary.status_pembayaran||'—']])dl.append(el('dt',k),el('dd',v));
-  totals.append(dl);area.append(totals,el('p','Rincian mengikuti tarif yang tersimpan saat pendaftaran, bukan tarif terbaru.'));
+  totals.append(dl);area.append(totals,el('p','Rincian mengikuti tarif tersimpan. Biaya kitab diperbarui saat pilihan kitab disimpan.'));
  }
  async function detail(id){page('Detail Calon Santri');btn('Data calon santri',list);btn('Rincian Tagihan',()=>tagihan(id,()=>detail(id)));const [r,years,classes]=await Promise.all([query(db.from('pendaftaran_santri').select('*').eq('id',id).single()),read('tahun_ajaran'),read('kelas')]);if(!allowed()||$('heading').textContent!=='Detail Calon Santri')return;const area=$('content');if(['pendaftar','diverifikasi'].includes(r.status))btn('Edit',()=>form(r));const section=(title,fields)=>{area.append(el('h3',title));const dl=el('dl');dl.className='psb-detail';for(const [label,value] of fields){dl.append(el('dt',label),el('dd',value==null||value===''?'—':String(value)));}area.append(dl);};section('Pendaftaran',[['Nomor',r.nomor_pendaftaran],['Tanggal',r.tanggal_pendaftaran],['Tahun ajaran',years.find(x=>String(x.id)===String(r.tahun_ajaran_id))?.nama],['Rencana kelas',classes.find(x=>String(x.id)===String(r.kelas_id))?.nama_kelas],['Status',r.status]]);for(const [title,fields] of groups)section(title,fields.map(([k,l])=>[l,r[k]]));section('Catatan',[['Catatan',r.catatan]]);const box=el('div');box.className='psb-card';box.append(el('h3','Foto calon santri'));const info=el('p',r.foto_path?'Foto tersimpan • '+Math.ceil((r.ukuran_foto||0)/1000)+' KB':'Belum ada foto.');box.append(info);const img=el('img');img.alt='Foto calon santri';img.hidden=true;img.style.cssText='display:none;width:150px;height:200px;object-fit:contain;margin:12px auto';box.append(img);area.prepend(box);if(r.foto_path){btn('Muat ulang foto',()=>showStoredPhoto(r.foto_path,img,info),box);await showStoredPhoto(r.foto_path,img,info).catch(err=>{info.textContent=err.message;});}}
 
