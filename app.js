@@ -115,6 +115,7 @@ const p3=$('actions').querySelector('p');if(p3)p3.textContent='EBOOK ALFALAH •
 
 const fields4b = [
 ['nis','NIS','text'],
+['nik','NIK','text'],
 ['nama_lengkap','Nama lengkap','text'],
 ['jenis_kelamin','Jenis kelamin','text'],
 ['tempat_lahir','Tempat lahir','text'],
