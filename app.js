@@ -4486,7 +4486,7 @@ async function preview(r){const [p,s]=await Promise.all([get('pengaturan_tpq',1)
 async function settings(){const r=await get('pengaturan_surat',1);editor('Pengaturan nomor surat',[field('kode_lembaga','Kode lembaga','text',r.kode_lembaga,false),field('format_nomor','Format nomor (token nomor, kode, lembaga, bulan, tahun)','text',r.format_nomor,false),field('tempat_terbit','Tempat terbit','text',r.tempat_terbit,false),field('nama_penandatangan','Nama penandatangan','text',r.nama_penandatangan),field('jabatan_penandatangan','Jabatan','text',r.jabatan_penandatangan,false)],async v=>{if(!v.format_nomor.includes('{nomor}')||!v.format_nomor.includes('{tahun}')||/\{(?!nomor\}|kode\}|lembaga\}|bulan\}|tahun\})/.test(v.format_nomor))throw Error('Format wajib memuat {nomor} dan {tahun}, gunakan token yang tersedia.');await save('pengaturan_surat',r,v);await open('Template Surat')},'Template Surat');}
 async function open(n){page(n);const token=serial;btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));if(n==='Buat Surat'){const rows=(await read('template_surat')).filter(r=>r.aktif);if(token!==serial||$('heading').textContent!==n)return;for(const r of rows)btn(r.nama,()=>draft({},r),$('content'));btn('Surat tanpa template',()=>draft(),$('content'));return;}btn('Muat ulang',()=>open(n));if(n==='Template Surat'){btn('Pengaturan nomor surat',settings);const rows=await read('template_surat');if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['kode','Kode'],['nama','Nama'],['judul','Judul'],['aktif','Aktif']],(r,p)=>btn('Edit',()=>editor('Edit template',[field('nama','Nama','text',r.nama,false),field('judul','Judul','text',r.judul,false),field('isi_template','Isi template','textarea',r.isi_template),field('aktif','Aktif',[['true','Ya'],['false','Tidak']],String(r.aktif),false)],async v=>{v.aktif=v.aktif==='true';await save('template_surat',r,v);await open(n)},n),p));return;}if(n==='Surat Masuk'){btn('Catat surat masuk',()=>incoming());const rows=await query(db.from('surat_masuk').select('*').order('id',{ascending:false}).limit(1000));if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_agenda','Agenda'],['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Detail / Edit',()=>incoming(r),p));return;}if(n==='Surat Keluar')btn('Buat surat',()=>open('Buat Surat'));let q=db.from('surat_keluar').select('*').order('id',{ascending:false}).limit(1000);if(n==='Arsip Surat')q=q.eq('status','diarsipkan');const rows=await query(q);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_surat','Nomor'],['tanggal_surat','Tanggal'],['tujuan','Tujuan'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Buka',()=>preview(r),p));if(n==='Arsip Surat'){const masuk=await query(db.from('surat_masuk').select('*').eq('status','diarsipkan').limit(1000));if(token!==serial||$('heading').textContent!==n)return;$('content').append(el('h3','Arsip surat masuk'));listing(masuk,[['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal']],(r,p)=>btn('Buka',()=>incoming(r),p));}}
 $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!names.includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');open(b.dataset.menu6b).catch(e=>msg(e.message));},true);
-function version(){const p=$('actions').querySelector('p');if(p&&p.textContent.includes('Paket 6B'))p.textContent='EBOOK ALFALAH • Paket 6G.4D';}new MutationObserver(version).observe($('actions'),{childList:true,subtree:true,characterData:true});version();
+function version(){const p=$('actions').querySelector('p');if(p&&p.textContent.includes('Paket 6B'))p.textContent='EBOOK ALFALAH • Paket 6G.5C';}new MutationObserver(version).observe($('actions'),{childList:true,subtree:true,characterData:true});version();
 document.head.append(el('style','.surat6c{background:white;color:#111;padding:20px;max-width:794px;margin:auto;font:16px/1.6 Georgia,serif;overflow-wrap:anywhere}.kop6c{display:flex;align-items:center;justify-content:space-between;gap:15px;width:100%;padding:0 0 10px;margin-bottom:18px;border-bottom:4px double #075525;box-sizing:border-box;font-family:system-ui,sans-serif}.kop6c img{width:85px;height:auto;flex-shrink:0}.kop6c div{flex:1;text-align:right;font-size:11pt;line-height:1.4;color:#222}.kop6c b{font-size:14pt;color:#075525}.kop6c strong{font-size:11pt;color:#075525}@media screen and (max-width:600px){.kop6c{gap:8px}.kop6c img{width:55px}.kop6c div,.kop6c strong{font-size:10px}.kop6c b{font-size:12px}}.surat6c h3{text-align:center}.isi6c{white-space:pre-wrap;margin:24px 0}.rincian6c4{display:table;font-weight:bold;max-width:100%;white-space:normal}.baris6c4{display:table-row}.baris6c4 span{display:table-cell;vertical-align:top}.baris6c4 span:first-child{padding-right:8px;white-space:nowrap}.baris6c4 span:nth-child(2){padding-right:8px}.meta6c5{display:table;max-width:100%;line-height:1.45;margin-bottom:12px}.teks6c4{min-height:1.6em;text-align:justify;text-align-last:left;white-space:normal}.sign6c{text-align:center;margin-left:auto;width:250px;max-width:100%}.sign6c div:last-child{margin-top:60px;font-weight:bold}'));
 })();
 
@@ -4547,6 +4547,42 @@ document.head.append(el('style','.surat6c{background:white;color:#111;padding:20
     sel.onchange=qty.oninput=calc;calc();
     f.onsubmit=async e=>{e.preventDefault();if(!allowed()||save.disabled||!calc())return;if(!confirm('Simpan pilihan kitab dan perbarui tagihan?'))return;save.disabled=sel.disabled=qty.disabled=cancel.disabled=true;try{await rpc('pilih_kitab_psb',{p_pendaftaran_id:id,p_kitab_id:Number(sel.value),p_jumlah:Number(qty.value)});if(box.isConnected&&allowed()){await tagihan(id,back);msg('Pilihan kitab berhasil disimpan.');}}catch(err){msg(err.message);if(box.isConnected){sel.disabled=qty.disabled=cancel.disabled=false;calc();}}};
    },box);area.append(box);
+  }
+  // Paket 6G.5C — penyerahan kitab PSB
+  if(book){
+   const hand=el('div');hand.className='psb-card';area.append(hand);
+   hand.append(el('h3','Penyerahan Kitab'),el('p','Memuat status penyerahan...'));
+   try{
+    const [stocks,paidLines,deliveries]=await Promise.all([
+     book.kitab_id?query(db.from('laporan_stok_kitab').select('nama,stok_tersedia').eq('kitab_id',book.kitab_id)):Promise.resolve([]),
+     query(db.from('rincian_pembayaran_pendaftaran').select('id,nominal').eq('rincian_biaya_id',book.id)),
+     query(db.from('penyerahan_kitab_psb').select('id,tanggal,penjualan_kitab_id').eq('rincian_biaya_id',book.id))
+    ]);
+    if(!hand.isConnected||!allowed())return;
+    const stock=stocks[0],delivery=deliveries[0],paid=paidLines.reduce((a,x)=>a+Number(x.nominal),0),total=Number(book.total),qty=Number(book.jumlah);
+    const reasons=[];
+    if(summary.status_pendaftaran!=='diterima')reasons.push('Aktifkan calon santri terlebih dahulu.');
+    if(!book.kitab_id)reasons.push('Jenis kitab belum dipilih.');
+    if(total<=0||paid!==total)reasons.push('Pembayaran kitab belum lunas atau tidak sesuai.');
+    if(!stock||Number(stock.stok_tersedia)<qty)reasons.push('Stok kitab tidak mencukupi atau belum tersedia.');
+    hand.replaceChildren(el('h3','Penyerahan Kitab'));
+    const d=el('dl');d.className='psb-detail';
+    for(const [k,v] of [['Kitab',stock?.nama||book.nama_biaya],['Jumlah',String(qty)],['Stok tersedia',stock?String(stock.stok_tersedia):'—'],['Tagihan kitab',rupiah(total)],['Dibayar',rupiah(paid)],['Sisa kitab',rupiah(Math.max(0,total-paid))],['Status pembayaran kitab',total>0&&paid===total?'Lunas':paid>0?'Cicilan':'Belum bayar'],['Status penyerahan',delivery?'Sudah diserahkan':'Belum diserahkan'],...(delivery?[['Tanggal penyerahan',delivery.tanggal],['ID penjualan',String(delivery.penjualan_kitab_id)]]:[])])d.append(el('dt',k),el('dd',v));
+    hand.append(d);
+    if(!delivery){
+     if(reasons.length){for(const reason of reasons)hand.append(el('p',reason));}
+     else{
+      let request=null,done=false;
+      const submit=btn('Serahkan Kitab',async()=>{
+       if(done||!allowed()||!hand.isConnected)return;
+       if(!request){if(!confirm('Catat penyerahan SUNGGUHAN '+qty+' kitab '+(stock?.nama||book.nama_biaya)+'? Stok akan berkurang.'))return;request=crypto.randomUUID();}
+       try{await rpc('serahkan_kitab_psb',{p_pendaftaran_id:id,p_rincian_biaya_id:book.id,p_request_id:request});done=true;submit.remove();if(hand.isConnected&&allowed()){await tagihan(id,back);msg('Kitab berhasil diserahkan.');}}
+       catch(err){if(done){msg('Penyerahan tersimpan. Muat ulang rincian tagihan. '+err.message);}else{submit.textContent='Coba ulang penyerahan yang sama';msg('Hasil penyerahan belum dipastikan: '+err.message+'. Periksa status sebelum membuat transaksi baru.');}}
+      },hand);
+     }
+    }
+    btn('Muat ulang status kitab',()=>tagihan(id,back),hand);
+   }catch(err){if(hand.isConnected)hand.replaceChildren(el('h3','Penyerahan Kitab'),el('p','Status gagal dimuat: '+err.message));}
   }
   const totals=el('div');totals.className='psb-card';totals.append(el('h3','Ringkasan pembayaran'));const dl=el('dl');dl.className='psb-detail';
   const labels={tidak_ada_tagihan:'Tidak ada tagihan',belum_bayar:'Belum bayar',cicilan:'Cicilan',lunas:'Lunas'};
