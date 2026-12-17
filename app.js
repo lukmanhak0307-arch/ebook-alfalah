@@ -4858,7 +4858,7 @@ async function cetakBiodata6H5(r,foto){
   $('app').classList.add('ws-wali','ws-home');$('heading').textContent='Beranda';$('tools').replaceChildren();$('content').replaceChildren();msg('');
   const area=$('content'), hero=node('div','ws-hero');
   const logo=node('img','ws-logo');logo.src='logo.png';logo.alt='Logo Alfalah';
-  hero.append(logo,node('div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'),node('h2','ws-greeting',"Assalamu’alaikum"),node('strong','ws-name',owner.nama_lengkap||'Ayah & Bunda'),node('div','ws-sub',"Bersama mendampingi ananda menjadi generasi Qur’ani."));area.append(hero);
+  hero.append(logo,node('div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'),node('h2','ws-greeting',"Assalamu’alaikum"),node('strong','ws-name',owner.nama_lengkap||'Ayah & Bunda'),node('strong','ws-sub',"Mencetak Generasi Berakhlaq Qur’ani."));area.append(hero);
   const title=node('h3','ws-title','Ananda Tercinta'), children=node('div','ws-children');children.append(node('div','ws-note','Memuat identitas ananda…'));area.append(title,children);
   const services=node('div','ws-services');area.append(node('h3','ws-title','Layanan TPQ'),services);
   for(const m of menus.filter(m=>Object.hasOwn(icons,m[0])&&(m[2].includes('*')||m[2].includes('wali_santri')||m[3]))){const b=btn('',()=>show(m),services);b.className='ws-service';b.append(node('span','ws-icon',icons[m[0]]),node('span','ws-label',m[0]));}
