@@ -4844,4 +4844,36 @@ async function cetakBiodata6H5(r,foto){
  document.head.append(el('style','@media screen and (max-width:600px){#content,#panel{min-width:0;max-width:100%}#content form input,#content form select,#content form textarea{max-width:100%;min-width:0;box-sizing:border-box}#tools button{white-space:normal;max-width:100%}}'));
  version();
 })();
+/* WS.01F — beranda wali, terpisah dari tampilan petugas */
+(function(){
+ const oldStart=start, oldShow=show;
+ let turn=0;
+ const allowed=()=>profile?.role==='wali_santri'&&profile.disetujui===true&&!$('app').hidden;
+ const icons={'Jadwal':'📅','Absensi':'📋','Kartu Prestasi':'📖','Nilai & Rapor':'🎓','Syahriyah':'💳','Pembayaran Kegiatan':'🧾','Informasi':'📢','Komunikasi':'💬'};
+ function node(tag,cls,text){const n=el(tag,text);n.className=cls;return n;}
+ function homeButton(){const b=btn('← Beranda wali',home);b.classList.add('ws-home-button');}
+ async function home(){
+  if(!allowed())return;
+  const token=++turn, owner=profile;
+  $('app').classList.add('ws-wali','ws-home');$('heading').textContent='Beranda';$('tools').replaceChildren();$('content').replaceChildren();msg('');
+  const area=$('content'), hero=node('div','ws-hero');
+  const logo=node('img','ws-logo');logo.src='logo.png';logo.alt='Logo Alfalah';
+  hero.append(logo,node('div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'),node('h2','ws-greeting',"Assalamu’alaikum"),node('strong','ws-name',owner.nama_lengkap||'Ayah & Bunda'),node('div','ws-sub',"Bersama mendampingi ananda menjadi generasi Qur’ani."));area.append(hero);
+  const title=node('h3','ws-title','Ananda Tercinta'), children=node('div','ws-children');children.append(node('div','ws-note','Memuat identitas ananda…'));area.append(title,children);
+  const services=node('div','ws-services');area.append(node('h3','ws-title','Layanan TPQ'),services);
+  for(const m of menus.filter(m=>Object.hasOwn(icons,m[0])&&(m[2].includes('*')||m[2].includes('wali_santri')||m[3]))){const b=btn('',()=>show(m),services);b.className='ws-service';b.append(node('span','ws-icon',icons[m[0]]),node('span','ws-label',m[0]));}
+  const quote=node('div','ws-quote');const arab=node('div','ws-arab','خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ');arab.lang='ar';arab.dir='rtl';quote.append(arab,node('div','ws-note',"Sebaik-baik kalian adalah yang belajar Al-Qur’an dan mengajarkannya. — HR. Bukhari"));area.append(quote);
+  try{const rows=await rpc('lihat_anak_wali');if(token!==turn||profile!==owner||!allowed())return;children.replaceChildren();title.textContent='Ananda Tercinta • '+rows.length+' santri';if(!rows.length)children.append(node('div','ws-note','Belum ada anak terhubung. Hubungi admin TPQ.'));for(const r of rows){const c=node('article','ws-child'),avatar=node('div','ws-avatar','📚'),info=node('div','ws-child-info');info.append(node('strong','ws-child-name',r.nama_santri),node('div','ws-note','NIS: '+(r.nis||'—')),node('div','ws-note','Kelas '+(r.nama_kelas||'—')+' • '+(r.hubungan||'Wali')),node('span','ws-status',r.status==='aktif'?'Santri aktif':String(r.status||'—')));c.append(avatar,info);children.append(c);}}
+  catch(e){if(token!==turn||profile!==owner||!allowed())return;children.replaceChildren(node('div','ws-note','Identitas ananda gagal dimuat.'));btn('Coba lagi',home,children);}
+ }
+ start=async function(){++turn;$('app').classList.remove('ws-wali','ws-home');await oldStart();if(allowed())await home();};
+ show=async function(m){++turn;if(allowed()){$('app').classList.remove('ws-home');}await oldShow(m);if(allowed()&&!$('app').classList.contains('ws-home'))homeButton();};
+ document.head.append(el('style',`
+ @media screen{
+ #app.ws-wali #actions{background:#f8faf5;border-color:#dce7db} #app.ws-home #menu{display:none} #app.ws-home #heading{display:none} #app.ws-home #panel{padding:10px;background:#f7f8f2} #app.ws-wali #content{min-width:0;max-width:100%} #app.ws-wali #tools .ws-home-button{background:#075b38;color:white}
+ .ws-hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#06452c,#087547);color:white;padding:22px 16px;border-radius:18px;border-bottom:4px solid #d9bb77;text-align:center;isolation:isolate}.ws-hero:before{content:'';position:absolute;inset:0;z-index:-1;opacity:.15;background-image:repeating-linear-gradient(45deg,transparent 0 22px,#d9bb77 23px 24px,transparent 25px 46px),repeating-linear-gradient(-45deg,transparent 0 22px,#d9bb77 23px 24px,transparent 25px 46px)}.ws-logo{width:54px;height:54px;object-fit:contain;background:white;border-radius:50%;padding:4px}.ws-kicker{font-size:11px;letter-spacing:.08em;color:#f5dca0;margin-top:8px}.ws-hero .ws-greeting{color:white;margin:10px 0 4px;font-size:24px}.ws-name{font-size:17px}.ws-sub{font-size:13px;color:#e3f2e8;margin-top:8px}.ws-title{font-size:17px;color:#174b34;margin:18px 0 10px}.ws-children{display:grid;gap:10px}.ws-child{display:flex;align-items:center;gap:12px;padding:14px;background:white;border:1px solid #dce8dd;border-radius:16px}.ws-avatar{flex:none;width:48px;height:48px;border-radius:50%;background:#e5f3e7;display:grid;place-items:center;font-size:25px}.ws-child-info{min-width:0;overflow-wrap:anywhere}.ws-child-name{color:#174b34}.ws-note{font-size:13px;color:#53685b;line-height:1.5}.ws-status{display:inline-block;color:#17643a;background:#e5f3e7;padding:3px 8px;border-radius:12px;font-size:12px;margin-top:5px}.ws-services{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ws-services .ws-service{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:94px;min-width:0;margin:0;padding:8px 4px;background:white;color:#174b34;border:1px solid #dce8dd;border-radius:14px;font-size:12px;line-height:1.25}.ws-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#e5f3e7;font-size:22px}.ws-service:nth-child(3n+2) .ws-icon{background:#fff0d8}.ws-service:nth-child(3n) .ws-icon{background:#e5edf9}.ws-quote{margin-top:18px;padding:16px;background:#e9f1e4;border-radius:14px;text-align:center}.ws-arab{font-size:21px;color:#245c39;margin-bottom:8px;line-height:1.7}
+ @media(max-width:340px){.ws-services{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ } @media print{.ws-home-button{display:none!important}}
+ `));
+})();
 start().catch(e=>msg(e.message));
