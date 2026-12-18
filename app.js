@@ -4965,3 +4965,34 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
  `;
  document.head.append(css);
 }
+
+/* WS.04A.5 — Absensi Bersama, rekap tanpa identitas santri lain */
+(function(){
+ const prev=show;
+ const allowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role);
+ async function open(m){
+  if(!allowed())throw Error('Akses ditolak');
+  const owner=profile, area=el('section');area.className='ws-attendance';
+  $('heading').textContent='Absensi Bersama';$('tools').replaceChildren();$('content').replaceChildren(area);msg('');
+  const valid=()=>profile===owner&&allowed()&&area.isConnected;
+  btn('Kembali',()=>show(m));
+  const hero=el('div');hero.className='ws-hero';const logo=el('img');logo.className='ws-logo';logo.src='logo.png';logo.alt='Logo TPQ Alfalah';
+  for(const [tag,cls,text] of [['h2','ws-greeting','ABSENSI BERSAMA'],['div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'],['div','ws-kicker','Dk Bandung Ds Kendayakan'],['strong','ws-sub',"Mencetak Generasi Berakhlaq Qur'ani"]]){const n=el(tag,text);n.className=cls;hero.append(n);}hero.prepend(logo);area.append(hero);
+  const note=el('p','Memuat pilihan kelas…');area.append(note);
+  const rows=owner.role==='wali_santri'?await rpc('lihat_anak_wali'):await read('kelas');if(!valid())return;
+  const classes=new Map();for(const r of rows){const id=owner.role==='wali_santri'?r.kelas_id:r.id;if(id!=null)classes.set(String(id),String(r.nama_kelas||id));}
+  if(!classes.size){note.textContent='Belum ada kelas yang tersedia.';return;}note.remove();
+  const sel=el('select'),date=el('input');date.type='date';date.max=today();date.value=today();date.required=true;
+  for(const [id,name] of [...classes].sort((a,b)=>a[1].localeCompare(b[1],'id',{numeric:true})))sel.append(new Option(/^kelas\s/i.test(name)?name:'Kelas '+name,id));
+  for(const [label,input] of [['Kelas',sel],['Tanggal',date]]){const l=el('label',label);l.append(input);area.append(l);}
+  const controls=el('div'),result=el('div');area.append(controls,result);let seq=0;
+  async function load(){const token=++seq;result.replaceChildren(el('p','Memuat rekap…'));if(!date.value||date.value>today()){result.textContent='Pilih tanggal yang valid.';return;}
+   try{const data=await rpc('lihat_absensi_bersama',{p_kelas_id:Number(sel.value),p_tanggal:date.value});if(!valid()||token!==seq)return;result.replaceChildren();if(!Array.isArray(data)||!data.length){result.textContent='Belum ada data rekap untuk tanggal ini.';return;}
+   const groups=[['Hadir',['h','hadir'],'#17643a','#e5f3e7'],['Sakit',['s','sakit'],'#805500','#fff1cf'],['Izin',['i','izin'],'#245b91','#e5edf9'],['Alfa',['a','alfa','alpa'],'#a32626','#fce7e7'],['Belum Diabsen',['belum diabsen','belum_diabsen','belum','b','belum absen','belum_absen'],'#53685b','#eef1ee']];
+   const grid=el('div');grid.className='ws-attendance-grid';const seen=new Set();for(const [label,keys,color,bg] of groups){const matches=data.filter(r=>keys.includes(String(r.status??'').trim().toLowerCase()));matches.forEach(r=>seen.add(r));const card=el('div');card.style.cssText='background:'+bg+';color:'+color;card.append(el('strong',matches.length?String(matches.reduce((n,r)=>n+Number(r.jumlah),0)):'—'),el('span',label));grid.append(card);}result.append(grid);for(const r of data.filter(r=>!seen.has(r)))result.append(el('p',String(r.status??'Status belum dikenal')+': '+String(r.jumlah)));result.append(el('p','Rekap kelas • '+tanggal4b(date.value)+'. Tanda — berarti status tidak dikirim oleh database.')); 
+   }catch(e){if(valid()&&token===seq)result.textContent='Rekap gagal dimuat: '+e.message;}}
+  btn('Muat ulang',load,controls);sel.onchange=date.onchange=load;await load();
+ }
+ show=async function(m){await prev(m);if(allowed()&&m[1]==='laporan_absensi_harian'&&$('heading').textContent===m[0])btn('Absensi Bersama',()=>open(m));};
+ document.head.append(el('style',`.ws-attendance{min-width:0}.ws-attendance label{display:block;margin:10px 0}.ws-attendance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ws-attendance-grid>div{border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px}.ws-attendance-grid strong{font-size:25px}.ws-attendance-grid span{font-size:13px}.ws-attendance-grid>div:last-child{grid-column:1/-1}`));
+})();
