@@ -4943,16 +4943,25 @@ start().catch(e=>msg(e.message));
 /* WS.03B.1: tampilan daftar jadwal */
 document.head.append(el("style",`@media screen and (max-width:600px){#content table.ws03-jadwal{width:100%;font-size:12px}#content table.ws03-jadwal td,#content table.ws03-jadwal th{min-width:0;padding:8px 5px;overflow-wrap:normal}#content table.ws03-jadwal td:nth-child(3){white-space:nowrap}}`));
 
-// WS.03D.1: tata letak tanda tangan laporan, tanpa perubahan data.
+// WS.03D.4: shared signature rows; presentation only.
 {
  const css=el('style');
  css.textContent=`
- .ttd4N,.ttdInventaris4M2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:20px;text-align:center;break-inside:avoid;font-size:13px;}
- .ttd4N>div,.ttdInventaris4M2>div{display:grid;grid-template-rows:minmax(36px,auto) minmax(20px,auto) minmax(36px,auto) 70px 1fr;align-items:start;line-height:1.3;}
- .ttd4N>div>strong,.ttdInventaris4M2>div>strong,.ttd4k>div>b{font-weight:700;text-decoration:none;align-self:end;}
+ .ttd4N,.ttdInventaris4M2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(1em,auto)) 70px auto;column-gap:20px;row-gap:0;text-align:center;break-inside:avoid;font-size:13px;line-height:1;}
+ .ttd4N>div,.ttdInventaris4M2>div{display:contents;}
+ .ttd4N>div>*,.ttdInventaris4M2>div>*{margin:0!important;padding:0!important;line-height:1!important;align-self:start;min-width:0;}
+ .ttd4N>div:first-child>*,.ttdInventaris4M2>div:first-child>*{grid-column:1;}
+ .ttd4N>div:nth-child(2)>*,.ttdInventaris4M2>div:nth-child(2)>*{grid-column:2;}
+ .ttd4N>div>:nth-child(1),.ttdInventaris4M2>div>:nth-child(1){grid-row:1;}
+ .ttd4N>div>:nth-child(2),.ttdInventaris4M2>div>:nth-child(2){grid-row:2;}
+ .ttd4N>div>:nth-child(3),.ttdInventaris4M2>div>:nth-child(3){grid-row:3;}
+ .ttd4N>div>:nth-child(4),.ttdInventaris4M2>div>:nth-child(4){grid-row:4;}
+ .ttd4N>div>:nth-child(5),.ttdInventaris4M2>div>:nth-child(5){grid-row:5;}
+ .ttd4N>div>strong,.ttdInventaris4M2>div>strong,.ttd4k>div>b{font-weight:700;text-decoration:none;}
  .ttd4k{align-items:stretch;break-inside:avoid;}
- .ttd4k>div{display:grid;grid-template-rows:1fr 65px auto;align-items:start;}
- @media print{.ttd4N>div,.ttdInventaris4M2>div{grid-template-rows:18pt 15pt 15pt 70px 1fr;} .ttd4N,.ttdInventaris4M2{font-size:11pt!important;}}
+ .ttd4k>div{display:grid;grid-template-rows:1fr 65px auto;align-items:start;line-height:1;}
+ .pengesahan4E{line-height:1;}
+ @media print{.ttd4N,.ttdInventaris4M2{font-size:11pt!important;grid-template-rows:repeat(3,minmax(1em,auto)) 70px auto;}}
  `;
  document.head.append(css);
 }
