@@ -685,7 +685,7 @@ async function jadwal4E(m){
       ||'Ustadz ...........................'
     );
 
-    nama.style.textDecoration='underline';
+    nama.style.textDecoration='none';
     tanda.append(nama);
 
     $('content').append(tanda);
@@ -3163,8 +3163,9 @@ laporanInventaris4M = async function(m){
     if(filter.value){
 
       kiri.append(
-        el('div',' '),
-        el('div','Wali Kelas '+filter.value)
+        el('div','Wali Kelas '+filter.value),
+        el('div',''),
+        el('div','')
       );
 
       const ruang = el('div');
@@ -3179,8 +3180,9 @@ laporanInventaris4M = async function(m){
     }else{
 
       kiri.append(
-        el('div',' '),
-        el('div','Petugas Inventaris')
+        el('div','Petugas Inventaris'),
+        el('div',''),
+        el('div','')
       );
 
       const ruang = el('div');
@@ -3194,7 +3196,8 @@ laporanInventaris4M = async function(m){
 
     kanan.append(
       el('div','Kendayakan, '+tanggal4H(today())),
-      el('div','Mengetahui, Kepala TPQ MNU Alfalah')
+      el('div','Mengetahui,'),
+      el('div','Kepala TPQ MNU Alfalah')
     );
 
     const ruang = el('div');
@@ -3601,13 +3604,15 @@ async function kasKitab4N(){
   const kanan=el('div');
 
   kiri.append(
-    el('div',' '),
-    el('div','Petugas Administrasi Kitab')
+    el('div','Petugas Administrasi Kitab'),
+    el('div',''),
+    el('div','')
   );
 
   kanan.append(
     el('div','Kendayakan, '+tanggal4H(today())),
-    el('div','Mengetahui, Kepala TPQ MNU Alfalah')
+    el('div','Mengetahui,'),
+      el('div','Kepala TPQ MNU Alfalah')
   );
 
   [kiri,kanan].forEach(d=>{
@@ -4937,3 +4942,17 @@ start().catch(e=>msg(e.message));
 
 /* WS.03B.1: tampilan daftar jadwal */
 document.head.append(el("style",`@media screen and (max-width:600px){#content table.ws03-jadwal{width:100%;font-size:12px}#content table.ws03-jadwal td,#content table.ws03-jadwal th{min-width:0;padding:8px 5px;overflow-wrap:normal}#content table.ws03-jadwal td:nth-child(3){white-space:nowrap}}`));
+
+// WS.03D.1: tata letak tanda tangan laporan, tanpa perubahan data.
+{
+ const css=el('style');
+ css.textContent=`
+ .ttd4N,.ttdInventaris4M2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:20px;text-align:center;break-inside:avoid;font-size:13px;}
+ .ttd4N>div,.ttdInventaris4M2>div{display:grid;grid-template-rows:minmax(36px,auto) minmax(20px,auto) minmax(36px,auto) 70px 1fr;align-items:start;line-height:1.3;}
+ .ttd4N>div>strong,.ttdInventaris4M2>div>strong,.ttd4k>div>b{font-weight:700;text-decoration:none;align-self:end;}
+ .ttd4k{align-items:stretch;break-inside:avoid;}
+ .ttd4k>div{display:grid;grid-template-rows:1fr 65px auto;align-items:start;}
+ @media print{.ttd4N>div,.ttdInventaris4M2>div{grid-template-rows:18pt 15pt 15pt 70px 1fr;} .ttd4N,.ttdInventaris4M2{font-size:11pt!important;}}
+ `;
+ document.head.append(css);
+}
