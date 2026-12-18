@@ -71,7 +71,7 @@ show=async function(m){
  if(s==='transaksi_kas'&&operasional){btn('Catat pemasukan / pengeluaran',async()=>transaksi(m,'Transaksi kas','catat_transaksi_kas',[tanggal(),['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(r=>Number(r.id)!==1),r=>r.jenis+' | '+r.nama)],['p_keterangan','Keterangan','textarea'],uang()]));
  btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);$('heading').textContent='Bukti transaksi kas';table([{Nomor:x.id,Tanggal:x.tanggal,Jenis:x.jenis,Keterangan:x.keterangan,Nominal:rupiah(x.nominal)}]);},true)});}
  if(s==='ringkasan_kas'&&operasional)btn('Laporan kas bulanan',async()=>{const r=await read('laporan_kas_bulanan');$('heading').textContent='Laporan kas bulanan';table(r)});
- if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',await buku()],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
+ if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',opts((await read('kitab')).filter(r=>r.aktif),r=>r.nama+' | Modal '+rupiah(r.harga_beli))],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
  if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
  if(s==='ringkasan_kas_kitab'&&admin){btn('Atur saldo awal',()=>form(m,'Saldo awal kas kitab',[uang('p_nominal',0),tanggal()],v=>{if(!confirm('Ubah saldo awal kas kitab?'))throw Error('Dibatalkan.');return rpc('atur_saldo_awal_kitab',v)}));btn('Atur stok awal',async()=>form(m,'Stok awal kitab',[['p_kitab_id','Kitab',await buku()],['p_jumlah','Jumlah awal','number',0],uang('p_harga_modal',7000)],v=>{if(!confirm('Ubah stok awal kitab?'))throw Error('Dibatalkan.');return rpc('atur_stok_awal_kitab',v)}));}
 };
@@ -4896,5 +4896,30 @@ async function cetakBiodata6H5(r,foto){
  @media(max-width:340px){.ws-services{grid-template-columns:repeat(2,minmax(0,1fr))}}
  } @media print{.ws-home-button{display:none!important}}
  `));
+})();
+/* WS.02B.4 — pengaturan stok awal kitab */
+(function(){
+ const previousShow=show;
+ const allowed=()=>profile?.role==='admin'&&profile.disetujui;
+ async function opening(m){
+  if(!allowed())throw Error('Akses ditolak');
+  const [books,initial,stock]=await Promise.all([read('kitab'),read('stok_awal_kitab'),read('laporan_stok_kitab')]);
+  if(!allowed()||$('heading').textContent!==m[0])return;
+  const area=$('content');area.replaceChildren(el('h3','Pengaturan Stok Awal Kitab'),el('p','Persediaan sebelum penggunaan aplikasi. Tidak menambah pembelian atau mengurangi kas kitab.'));
+  const f=el('form'),sel=el('select'),qty=el('input'),cost=el('input'),status=el('p'),value=el('p'),save=el('button','Simpan Stok Awal');
+  sel.required=true;sel.append(new Option('-- Pilih kitab --',''));
+  const list=books.filter(r=>r.aktif).sort((a,b)=>String(a.kode).localeCompare(String(b.kode)));
+  for(const k of list)sel.append(new Option(k.nama,String(k.id)));
+  for(const i of [qty,cost]){i.type='number';i.min='0';i.step='1';i.required=true;}
+  qty.max='2147483647';cost.max=String(Number.MAX_SAFE_INTEGER);
+  for(const [label,i] of [['Nama kitab',sel],['Jumlah stok awal',qty],['Harga modal per kitab (Rp)',cost]]){const l=el('label',label);l.append(i);f.append(l);}
+  let locked=true,busy=false;
+  function refresh(){const valid=!!sel.value&&!locked&&qty.value!==''&&cost.value!==''&&qty.validity.valid&&cost.validity.valid&&Number.isSafeInteger(Number(qty.value))&&Number.isSafeInteger(Number(cost.value))&&Number.isSafeInteger(Number(qty.value)*Number(cost.value));save.disabled=busy||!valid;value.textContent=valid?'Nilai persediaan: '+rupiah(Number(qty.value)*Number(cost.value)):'';}
+  function select(){const k=list.find(r=>String(r.id)===sel.value),a=initial.find(r=>String(r.kitab_id)===sel.value),r=stock.find(r=>String(r.kitab_id)===sel.value);locked=!k||!r||[r.stok_masuk,r.stok_keluar,r.stok_inventaris].some(n=>Number(n||0)>0);qty.value=k?String(a?.jumlah??0):'';cost.value=k?String(a?.harga_modal??k.harga_beli):'';qty.disabled=cost.disabled=locked;status.textContent=!k?'Pilih kitab terlebih dahulu.':!r?'Data laporan stok tidak tersedia.':locked?'Terkunci: kitab sudah memiliki transaksi.':'Dapat diatur sebelum transaksi pertama. Penguncian akhir diperiksa database.';refresh();}
+  sel.onchange=select;qty.oninput=cost.oninput=refresh;save.type='submit';f.append(status,value,save);area.append(f);btn('Batal',()=>show(m),area);select();
+  f.onsubmit=async e=>{e.preventDefault();refresh();if(save.disabled||!allowed())return;if(!confirm('Simpan stok awal '+sel.selectedOptions[0].text+'?'))return;busy=true;sel.disabled=qty.disabled=cost.disabled=true;refresh();try{await rpc('atur_stok_awal_kitab',{p_kitab_id:Number(sel.value),p_jumlah:Number(qty.value),p_harga_modal:Number(cost.value)});await show(m);msg('Stok awal berhasil disimpan.');}catch(e){msg(e.message);}finally{busy=false;sel.disabled=false;qty.disabled=cost.disabled=locked;refresh();}};
+  f.scrollIntoView({block:'start'});
+ }
+ show=async function(m){await previousShow(m);if(!allowed()||$('heading').textContent!==m[0])return;if(m[1]==='laporan_stok_kitab'){const b=btn('Stok Awal Kitab',()=>opening(m));const before=Array.from($('tools').children).find(x=>x.textContent.trim()==='Pembelian kitab');if(before)before.before(b);}if(m[1]==='ringkasan_kas_kitab'){for(const b of $('tools').querySelectorAll('button'))if(b.textContent.trim()==='Atur stok awal')b.remove();}};
 })();
 start().catch(e=>msg(e.message));
