@@ -4866,9 +4866,9 @@ async function cetakBiodata6H5(r,foto){
   try{const rows=await rpc('lihat_anak_wali');if(token!==turn||profile!==owner||!allowed())return;children.replaceChildren();title.textContent='Ananda Tercinta • '+rows.length+' santri';if(!rows.length)children.append(node('div','ws-note','Belum ada anak terhubung. Hubungi admin TPQ.'));for(const r of rows){const c=node('article','ws-child'),avatar=node('div','ws-avatar','📚'),info=node('div','ws-child-info');info.append(node('strong','ws-child-name',r.nama_santri),node('div','ws-note','NIS: '+(r.nis||'—')),node('div','ws-note','Kelas '+(r.nama_kelas||'—')+' • '+(r.hubungan||'Wali')),node('span','ws-status',r.status==='aktif'?'Santri aktif':String(r.status||'—')));c.append(avatar,info);children.append(c);}}
   catch(e){if(token!==turn||profile!==owner||!allowed())return;children.replaceChildren(node('div','ws-note','Identitas ananda gagal dimuat.'));btn('Coba lagi',home,children);}
  }
- const catalogMenu=['Etalase Kitab','@lihat_etalase_kitab',['admin','wali_santri']];
+ const catalogMenu=['Etalase Kitab','@lihat_etalase_kitab',['admin','pengajar','wali_santri']];
  menus.push(catalogMenu);
- const catalogAllowed=()=>profile?.disetujui===true&&['admin','wali_santri'].includes(profile.role)&&!$('app').hidden;
+ const catalogAllowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role)&&!$('app').hidden;
  async function compressCover(file){
   if(!file||!['image/jpeg','image/png'].includes(file.type))throw Error('Pilih foto JPG atau PNG.');
   const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const c=el('canvas');for(const max of [1000,800,600,450,320]){const scale=Math.min(1,max/Math.max(img.width,img.height));c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);for(const q of [.85,.7,.5,.35]){const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',q));if(blob&&blob.size<=200000)return blob;}}throw Error('Foto tidak dapat dikompres hingga 200 KB.');}finally{URL.revokeObjectURL(url);}
