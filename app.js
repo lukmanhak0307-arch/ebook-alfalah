@@ -4970,6 +4970,15 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
 (function(){
  const prev=show;
  const allowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role);
+ async function staffSummary(k,d){
+  const [sem,students,history]=await Promise.all([read('semester'),query(db.from('santri').select('id,tanggal_masuk').eq('kelas_id',k).eq('status','aktif')),query(db.from('riwayat_kelas_santri').select('id,santri_id,semester_id').eq('kelas_id',k))]);
+  const active=sem.filter(x=>x.aktif&&x.tanggal_mulai<=d&&x.tanggal_selesai>=d);if(active.length!==1)return [];
+  const ids=new Map(students.filter(x=>!x.tanggal_masuk||x.tanggal_masuk<=d).map(x=>[String(x.id),x]));
+  const rr=history.filter(x=>ids.has(String(x.santri_id))&&String(x.semester_id)===String(active[0].id));if(!rr.length)return [];
+  const aa=await query(db.from('absensi_santri').select('id,riwayat_kelas_id,status').eq('tanggal',d).in('riwayat_kelas_id',rr.map(x=>x.id)).order('id',{ascending:false}));
+  const by=new Map();for(const a of aa)if(!by.has(String(a.riwayat_kelas_id)))by.set(String(a.riwayat_kelas_id),a.status);
+  const counts=new Map();for(const r of rr){const st=by.get(String(r.id))||'belum_diabsen';counts.set(st,(counts.get(st)||0)+1);}return [...counts].map(([status,jumlah])=>({status,jumlah}));
+ }
  async function open(m){
   if(!allowed())throw Error('Akses ditolak');
   const owner=profile, area=el('section');area.className='ws-attendance';
@@ -4987,12 +4996,45 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
   for(const [label,input] of [['Kelas',sel],['Tanggal',date]]){const l=el('label',label);l.append(input);area.append(l);}
   const controls=el('div'),result=el('div');area.append(controls,result);let seq=0;
   async function load(){const token=++seq;result.replaceChildren(el('p','Memuat rekap…'));if(!date.value||date.value>today()){result.textContent='Pilih tanggal yang valid.';return;}
-   try{const data=await rpc('lihat_absensi_bersama',{p_kelas_id:Number(sel.value),p_tanggal:date.value});if(!valid()||token!==seq)return;result.replaceChildren();if(!Array.isArray(data)||!data.length){result.textContent='Belum ada data rekap untuk tanggal ini.';return;}
+   try{const data=owner.role==='wali_santri'?await rpc('lihat_absensi_bersama',{p_kelas_id:Number(sel.value),p_tanggal:date.value}):await staffSummary(sel.value,date.value);if(!valid()||token!==seq)return;result.replaceChildren();if(!Array.isArray(data)||!data.length){result.textContent='Belum ada data rekap untuk tanggal ini.';return;}
    const groups=[['Hadir',['h','hadir'],'#17643a','#e5f3e7'],['Sakit',['s','sakit'],'#805500','#fff1cf'],['Izin',['i','izin'],'#245b91','#e5edf9'],['Alfa',['a','alfa','alpa'],'#a32626','#fce7e7'],['Belum Diabsen',['belum diabsen','belum_diabsen','belum','b','belum absen','belum_absen'],'#53685b','#eef1ee']];
-   const grid=el('div');grid.className='ws-attendance-grid';const seen=new Set();for(const [label,keys,color,bg] of groups){const matches=data.filter(r=>keys.includes(String(r.status??'').trim().toLowerCase()));matches.forEach(r=>seen.add(r));const card=el('div');card.style.cssText='background:'+bg+';color:'+color;card.append(el('strong',matches.length?String(matches.reduce((n,r)=>n+Number(r.jumlah),0)):'—'),el('span',label));grid.append(card);}result.append(grid);for(const r of data.filter(r=>!seen.has(r)))result.append(el('p',String(r.status??'Status belum dikenal')+': '+String(r.jumlah)));result.append(el('p','Rekap kelas • '+tanggal4b(date.value)+'. Tanda — berarti status tidak dikirim oleh database.')); 
+   const grid=el('div');grid.className='ws-attendance-grid';const seen=new Set();for(const [label,keys,color,bg] of groups){const matches=data.filter(r=>keys.includes(String(r.status??'').trim().toLowerCase()));matches.forEach(r=>seen.add(r));const card=el('div');card.style.cssText='background:'+bg+';color:'+color;card.append(el('strong',String(matches.reduce((n,r)=>n+Number(r.jumlah),0))),el('span',label));grid.append(card);}result.append(grid);for(const r of data.filter(r=>!seen.has(r)))result.append(el('p',String(r.status??'Status belum dikenal')+': '+String(r.jumlah)));result.append(el('p','Rekap kelas • '+tanggal4b(date.value)+'. Rekap berdasarkan daftar santri aktif saat ini.')); 
    }catch(e){if(valid()&&token===seq)result.textContent='Rekap gagal dimuat: '+e.message;}}
   btn('Muat ulang',load,controls);sel.onchange=date.onchange=load;await load();
  }
  show=async function(m){await prev(m);if(allowed()&&m[1]==='laporan_absensi_harian'&&$('heading').textContent===m[0])btn('Absensi Bersama',()=>open(m));};
  document.head.append(el('style',`.ws-attendance{min-width:0}.ws-attendance label{display:block;margin:10px 0}.ws-attendance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ws-attendance-grid>div{border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px}.ws-attendance-grid strong{font-size:25px}.ws-attendance-grid span{font-size:13px}.ws-attendance-grid>div:last-child{grid-column:1/-1}`));
+})();
+
+/* WS.04A.5.1 + WS.04B — riwayat individual dan grafik */
+(function(){
+ const previous=show;
+ const allowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role);
+ const labels={H:'Hadir',S:'Sakit',I:'Izin',A:'Alfa'};
+ const code=v=>({HADIR:'H',SAKIT:'S',IZIN:'I',ALFA:'A',ALPA:'A'}[String(v).toUpperCase()]||String(v).toUpperCase());
+ async function open(m,graph){
+  if(!allowed())return;const owner=profile,area=el('section');area.className='ws-attendance ws-individual';
+  const title=graph?'Grafik Kehadiran':'Absensi Per Santri';$('heading').textContent=title;$('tools').replaceChildren();$('content').replaceChildren(area);msg('');
+  const valid=()=>profile===owner&&allowed()&&area.isConnected;
+  btn('Kembali',()=>show(m));
+  const hero=el('div');hero.className='ws-hero';const logo=el('img');logo.src='logo.png';logo.alt='Logo TPQ Alfalah';logo.className='ws-logo';hero.append(logo);
+  for(const [tag,cls,text] of [['h2','ws-greeting',title.toUpperCase()],['div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'],['div','ws-kicker','Dk Bandung Ds Kendayakan'],['strong','ws-sub',"Mencetak Generasi Berakhlaq Qur'ani"]]){const n=el(tag,text);n.className=cls;hero.append(n);}area.append(hero);
+  const note=el('p','Memuat santri…');area.append(note);
+  const wali=owner.role==='wali_santri';const students=wali?await rpc('lihat_anak_wali'):await query(db.from('santri').select('id,nama_lengkap,nis,kelas_id').order('nama_lengkap').limit(1000));if(!valid())return;
+  if(!students.length){note.textContent='Belum ada santri yang tersedia.';return;}note.remove();
+  const sel=el('select'),from=el('input'),to=el('input');from.type=to.type='date';from.value=today().slice(0,7)+'-01';to.value=to.max=from.max=today();
+  for(const r of students)sel.append(new Option((r.nama_santri||r.nama_lengkap)+' | '+(r.nis||'—'),String(wali?r.santri_id:r.id)));
+  const filters=el('div');filters.className='ws-att-filter';for(const [t,i] of [['Nama santri',sel],['Dari tanggal',from],['Sampai tanggal',to]]){const l=el('label',t);l.append(i);filters.append(l);}area.append(filters);const result=el('div');area.append(result);let seq=0,ready=false;
+  const print=btn('Cetak / Simpan PDF',()=>{if(ready)window.print();});print.disabled=true;
+  async function load(){const token=++seq;ready=false;print.disabled=true;result.replaceChildren(el('p','Memuat data…'));const id=sel.value,a=from.value,b=to.value;if(!a||!b||a>b||b>today()){result.textContent='Rentang tanggal tidak valid.';return;}
+   try{let rows;if(wali){rows=(await rpc('lihat_absensi_wali')).filter(r=>String(r.santri_id)===id&&r.tanggal>=a&&r.tanggal<=b);}else{const history=await query(db.from('riwayat_kelas_santri').select('id').eq('santri_id',id));rows=history.length?await query(db.from('absensi_santri').select('id,tanggal,status,keterangan,riwayat_kelas_id').in('riwayat_kelas_id',history.map(r=>r.id)).gte('tanggal',a).lte('tanggal',b).order('id',{ascending:false})):[];}
+   if(!valid()||token!==seq)return;result.replaceChildren(el('h3',sel.selectedOptions[0].text),el('p',tanggal4b(a)+' – '+tanggal4b(b)));const days=new Map();for(const r of rows){if(!days.has(r.tanggal))days.set(r.tanggal,r);else{result.append(el('p','Ada catatan ganda pada tanggal yang sama. Periksa data absensi sebelum menggunakan grafik.'));return;}}rows=[...days.values()].sort((x,y)=>y.tanggal.localeCompare(x.tanggal));if(!rows.length){result.append(el('p','Belum ada data absensi pada periode ini.'));return;}
+   const counts={H:0,S:0,I:0,A:0};let unknown=0;for(const r of rows){const k=code(r.status);if(Object.hasOwn(counts,k))counts[k]++;else unknown++;}
+   if(graph){const total=Object.values(counts).reduce((x,y)=>x+y,0);if(unknown){result.append(el('p','Ada status tidak dikenal; grafik tidak dihitung.'));return;}const pct=100*counts.H/total;const headline=el('h2',pct.toLocaleString('id-ID',{maximumFractionDigits:1})+'% Hadir');headline.style.color=pct>=90?'#075b38':pct>50?'#805500':'#a32626';result.append(headline,el('p','Dari '+total+' hari tercatat. Hari tanpa absensi tidak dihitung.'));for(const [k,c] of Object.entries(counts)){const row=el('div');row.className='ws-att-bar';row.append(el('strong',labels[k]+' — '+c+' hari'));const track=el('div'),bar=el('div');track.className='ws-att-track';bar.style.width=(100*c/total)+'%';bar.style.background={H:'#17643a',S:'#c49a31',I:'#245b91',A:'#a32626'}[k];track.append(bar);row.append(track);result.append(row);}result.append(el('p','Warna persentase: hijau ≥90%, kuning >50% hingga <90%, merah ≤50%.'));}
+   else{const t=el('table'),head=el('tr');for(const x of ['Tanggal','Status','Keterangan'])head.append(el('th',x));t.append(head);for(const r of rows){const tr=el('tr');tr.append(el('td',tanggal4b(r.tanggal)),el('td',labels[code(r.status)]||r.status),el('td',r.keterangan||'—'));t.append(tr);}result.append(t);}ready=true;print.disabled=false;
+   }catch(e){if(valid()&&token===seq)result.textContent='Data gagal dimuat: '+e.message;}}
+  btn('Muat ulang',load,filters);sel.onchange=from.onchange=to.onchange=load;await load();
+ }
+ show=async function(m){await previous(m);if(!allowed()||m[1]!=='laporan_absensi_harian'||$('heading').textContent!==m[0])return;const tools=$('tools');const individual=btn('Absensi Per Santri',()=>open(m,false)),graph=btn('Grafik Kehadiran',()=>open(m,true));const shared=[...tools.children].find(b=>b.textContent==='Absensi Bersama');if(shared){tools.prepend(individual,shared,graph);}if(profile.role==='wali_santri'){for(const b of [...tools.children])if(['Muat ulang','Cetak / Simpan PDF'].includes(b.textContent))b.remove();$('content').replaceChildren(el('p','Pilih Absensi Per Santri, Absensi Bersama atau Grafik Kehadiran.'));}};
+ document.head.append(el('style',`.ws-att-bar{margin:12px 0}.ws-att-track{height:14px;background:#e5eae5;border-radius:8px;overflow:hidden}.ws-att-track>div{height:100%;border-radius:8px}.ws-individual table td,.ws-individual table th{min-width:0;overflow-wrap:anywhere}.ws-individual table{font-size:13px;width:100%}@media print{.ws-att-filter{display:none!important}.ws-att-bar{break-inside:avoid}.ws-att-track>div{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`));
 })();
