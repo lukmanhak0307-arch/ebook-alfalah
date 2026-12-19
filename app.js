@@ -5108,3 +5108,60 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
  show=async function(m){await previous(m);if(allowed()&&m[1]==='laporan_kartu_prestasi'&&$('heading').textContent==='KARTU PRESTASI'){btn('Grafik Prestasi',()=>open(m));}};
  document.head.append(el('style',`.ws-prestasi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ws-prestasi-grid>div{background:#f0f5ef;border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px}.ws-prestasi-grid strong{font-size:24px}.ws-prestasi-grid span{font-size:12px}.ws-prestasi-scroll{overflow-x:auto;max-width:100%;min-width:0}.ws-prestasi{min-width:0;max-width:100%}.ws-prestasi-scroll svg{display:block}`));
 })();
+
+/* WS.04C.4C — Grafik Gabungan */
+(function(){
+ const previous=show;
+ const allowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role);
+ const fmt=n=>n.toLocaleString('id-ID',{maximumFractionDigits:2});
+ const color=n=>n>=90?'#075b38':n>50?'#c79b30':'#a32626';
+ async function open(m){
+  if(!allowed())return;
+  const owner=profile,wali=owner.role==='wali_santri',area=el('section');area.className='ws-attendance ws-prestasi';
+  $('heading').textContent='Grafik Gabungan';$('tools').replaceChildren();$('content').replaceChildren(area);msg('');btn('Kembali',()=>show(m));
+  const valid=()=>profile===owner&&allowed()&&area.isConnected;
+  const hero=el('div');hero.className='ws-hero';const logo=el('img');logo.src='logo.png';logo.alt='Logo TPQ Alfalah';logo.className='ws-logo';hero.append(logo);
+  for(const [tag,cls,text] of [['h2','ws-greeting','GRAFIK GABUNGAN'],['div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'],['div','ws-kicker','Dk Bandung Ds Kendayakan'],['strong','ws-sub',"Mencetak Generasi Berakhlaq Qur'ani"]]){const n=el(tag,text);n.className=cls;hero.append(n);}area.append(hero);
+  const note=el('p','Memuat pilihan…');area.append(note);
+  const [students,subjects]=await Promise.all([wali?rpc('lihat_anak_wali'):query(db.from('santri').select('id,nama_lengkap,nis').order('nama_lengkap').limit(1000)),pelajaranAktifWS()]);
+  if(!valid())return;if(!students.length){note.textContent='Belum ada santri yang tersedia.';return;}note.remove();
+  const sel=el('select'),subject=el('select'),mode=el('select'),period=el('select'),month=el('input'),from=el('input'),to=el('input');
+  for(const r of students)sel.append(new Option((r.nama_santri||r.nama_lengkap)+' | '+(r.nis||'—'),String(wali?r.santri_id:r.id)));
+  subject.append(new Option('Semua mata pelajaran',''));for(const r of subjects)subject.append(new Option(r.nama,String(r.id)));
+  for(const [v,t] of [['month','Bulanan'],['semester','Semester'],['year','Tahunan (tahun pelajaran)'],['manual','Manual']])mode.append(new Option(t,v));
+  month.type='month';month.value=month.max=today().slice(0,7);from.type=to.type='date';from.max=to.max=today();
+  const filters=el('div');filters.className='ws-att-filter';area.append(filters);
+  function field(t,i){const l=el('label',t);l.append(i);filters.append(l);return l;}
+  field('Nama santri',sel);field('Mata pelajaran',subject);field('Periode grafik',mode);const ml=field('Bulan dan tahun',month),pl=field('Periode pendidikan',period),fl=field('Dari tanggal',from),tl=field('Sampai tanggal',to);
+  let sem=[],years=[];try{[sem,years]=await Promise.all([read('semester'),read('tahun_ajaran')]);}catch(e){area.append(el('p','Kalender pendidikan tidak dapat dimuat. Gunakan Bulanan atau Manual.'));}if(!valid())return;
+  const result=el('div');area.append(result);let seq=0;
+  function sync(reset){const v=mode.value;ml.hidden=v!=='month';pl.hidden=!['semester','year'].includes(v);fl.hidden=tl.hidden=v!=='manual';
+   if(reset){period.replaceChildren();if(v==='semester')for(const r of sem)period.append(new Option((years.find(y=>String(y.id)===String(r.tahun_ajaran_id))?.nama||'')+' • '+r.nama,String(r.id)));if(v==='year')for(const r of years)period.append(new Option(r.nama,String(r.id)));const active=sem.find(r=>r.aktif);if(active)period.value=String(v==='year'?active.tahun_ajaran_id:active.id);}
+   if(v==='month'){const [y,m]=month.value.split('-').map(Number);from.value=month.value+'-01';to.value=month.value+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');}
+   if(v==='semester'||v==='year'){const list=v==='year'?years.filter(r=>String(r.id)===period.value):sem.filter(r=>String(r.id)===period.value);from.value=list[0]?.tanggal_mulai||'';to.value=list[0]?.tanggal_selesai||'';}
+   if(v!=='manual'&&to.value>today())to.value=today();
+  }
+  async function load(){const token=++seq,a=from.value,b=to.value;result.replaceChildren(el('p','Memuat data gabungan…'));if(!a||!b||a>b||b>today()){result.textContent='Rentang tanggal tidak valid.';return;}
+   try{const args={p_santri_id:Number(sel.value),p_tanggal_awal:a,p_tanggal_akhir:b};const [attendance,rows]=await Promise.all([rpc('lihat_grafik_kehadiran',args),rpc('lihat_grafik_prestasi',{...args,p_pelajaran_id:subject.value?Number(subject.value):null})]);if(!valid()||token!==seq)return;
+    result.replaceChildren(el('h3',sel.selectedOptions[0].text),el('p',subject.selectedOptions[0].text+' • '+tanggal4b(a)+' – '+tanggal4b(b)));
+    const avg=xs=>xs.length?xs.reduce((s,n)=>s+n,0)/xs.length:null;
+    const vals=rows.map(r=>Number(r.nilai));if(vals.some(n=>!Number.isFinite(n)||n<0||n>100))throw Error('Data nilai tidak valid.');
+    const rate=xs=>xs.length?100*xs.filter(r=>r.status==='H').length/xs.length:null;
+    const grid=el('div');grid.className='ws-prestasi-grid';for(const [label,n,c,suffix] of [['Kehadiran',rate(attendance),'#3275b5','%'],['Prestasi',avg(vals),vals.length?color(avg(vals)):'#53685b','']]){const card=el('div'),v=el('strong',n===null?'—':fmt(n)+suffix);v.style.color=c;card.append(v,el('span',label));grid.append(card);}result.append(grid,el('p',attendance.length+' hari tercatat • '+rows.length+' nilai evaluasi. Kehadiran seluruh pelajaran; nilai sesuai pilihan pelajaran.'));
+    if(!attendance.length&&!rows.length){result.append(el('p','Belum ada data pada periode ini.'));return;}
+    if(!rows.length)result.append(el('p',wali?'Belum ada nilai yang dapat ditampilkan. Nilai mengikuti penerbitan rapor.':'Belum ada nilai evaluasi.'));
+    const groups=new Map(),key=r=>mode.value==='year'?String(r.semester_id):mode.value==='semester'?r.tanggal.slice(0,7):r.tanggal;
+    function group(r){const k=key(r);if(!groups.has(k))groups.set(k,{a:[],v:[]});return groups.get(k);}
+    for(const r of attendance)group(r).a.push(r);for(const r of rows)group(r).v.push(Number(r.nilai));
+    const months=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    const points=[...groups].sort((x,y)=>mode.value==='year'?(sem.find(s=>String(s.id)===x[0])?.tanggal_mulai||x[0]).localeCompare(sem.find(s=>String(s.id)===y[0])?.tanggal_mulai||y[0]):x[0].localeCompare(y[0])).map(([k,g])=>({label:mode.value==='year'?(sem.find(s=>String(s.id)===k)?.nama||'Semester '+k):mode.value==='semester'?months[Number(k.slice(5,7))-1]+' '+k.slice(0,4):k.split('-').reverse().join('/'),a:rate(g.a),v:avg(g.v)}));
+    const wrap=el('div');wrap.className='ws-prestasi-scroll';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),w=points.length<=4?340:40+points.length*90;svg.setAttribute('viewBox',`0 0 ${w} 235`);svg.style.width='100%';svg.style.minWidth=points.length<=4?'0':w+'px';svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafik gabungan kehadiran dan prestasi');
+    function draw(tag,attrs,text){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;svg.append(n);}
+    for(const n of [0,25,50,75,100]){const y=190-n*1.6;draw('line',{x1:30,x2:w-5,y1:y,y2:y,stroke:'#dce4dd'});draw('text',{x:25,y:y+4,'text-anchor':'end','font-size':10,fill:'#34483c'},n);}
+    const step=(w-35)/points.length,bw=Math.min(26,step*.35);points.forEach((p,i)=>{const x=30+(i+.5)*step;for(const [n,c,dx,suffix] of [[p.a,'#3275b5',-bw/2-2,'%'],[p.v,p.v===null?'#53685b':color(p.v),bw/2+2,'']]){const cx=x+dx,y=n===null?190:190-n*1.6;if(n!==null)draw('rect',{x:cx-bw/2,y,width:bw,height:n*1.6,rx:2,fill:c});draw('text',{x:cx,y:y-5,'text-anchor':'middle','font-size':9,fill:c},n===null?'—':fmt(n)+suffix);}draw('text',{x,y:210,'text-anchor':'middle','font-size':9,fill:'#172c23'},p.label);});wrap.append(svg);result.append(wrap,el('p','Biru: Kehadiran (%) • Hijau 90–100, kuning >50 hingga <90, merah 0–50: Prestasi • —: Belum ada data.'));
+   }catch(e){if(valid()&&token===seq)result.textContent='Data gagal dimuat: '+e.message;}}
+  btn('Muat ulang',load,filters);sel.onchange=subject.onchange=from.onchange=to.onchange=load;mode.onchange=()=>{sync(true);load();};period.onchange=month.onchange=()=>{sync(false);load();};sync(true);await load();
+ }
+ show=async function(m){await previous(m);if(allowed()&&m[1]==='laporan_kartu_prestasi'&&$('heading').textContent==='KARTU PRESTASI'){btn('Grafik Gabungan',()=>open(m));}};
+ document.head.append(el('style',`.ws-prestasi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ws-prestasi-grid>div{background:#f0f5ef;border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px}.ws-prestasi-grid strong{font-size:24px}.ws-prestasi-grid span{font-size:12px}.ws-prestasi-scroll{overflow-x:auto;max-width:100%;min-width:0}.ws-prestasi{min-width:0;max-width:100%}.ws-prestasi-scroll svg{display:block}`));
+})();
