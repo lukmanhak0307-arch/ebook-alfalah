@@ -5054,3 +5054,55 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
  show=async function(m){await previous(m);if(!allowed()||m[1]!=='laporan_absensi_harian'||$('heading').textContent!==m[0])return;const tools=$('tools');const individual=btn('Absensi Per Santri',()=>open(m,false)),graph=btn('Grafik Kehadiran',()=>open(m,true));const shared=[...tools.children].find(b=>b.textContent==='Absensi Bersama');if(shared){tools.prepend(individual,shared,graph);}if(profile.role==='wali_santri'){for(const b of [...tools.children])if(['Muat ulang','Cetak / Simpan PDF'].includes(b.textContent))b.remove();$('content').replaceChildren(el('p','Pilih Absensi Per Santri, Absensi Bersama atau Grafik Kehadiran.'));}};
  document.head.append(el('style',`.ws-att-filter label[hidden]{display:none!important}.ws-att-bar{margin:12px 0}.ws-att-track{height:14px;background:#e5eae5;border-radius:8px;overflow:hidden}.ws-att-track>div{height:100%;border-radius:8px}.ws-individual table td,.ws-individual table th{min-width:0;overflow-wrap:anywhere}.ws-individual table{font-size:13px;width:100%}@media print{.ws-att-filter{display:none!important}.ws-att-bar{break-inside:avoid}.ws-att-track>div{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`));
 })();
+
+/* WS.04C.3C — Grafik Prestasi numerik, tanpa mengubah modul sebelumnya */
+(function(){
+ const previous=show;
+ const allowed=()=>profile?.disetujui===true&&['admin','pengajar','wali_santri'].includes(profile.role);
+ const fmt=n=>n.toLocaleString('id-ID',{maximumFractionDigits:2});
+ const color=n=>n>=90?'#075b38':n>50?'#c79b30':'#a32626';
+ async function open(m){
+  if(!allowed())return;
+  const owner=profile,wali=owner.role==='wali_santri',area=el('section');area.className='ws-attendance ws-prestasi';
+  $('heading').textContent='Grafik Prestasi';$('tools').replaceChildren();$('content').replaceChildren(area);msg('');btn('Kembali',()=>show(m));
+  const valid=()=>profile===owner&&allowed()&&area.isConnected;
+  const hero=el('div');hero.className='ws-hero';const logo=el('img');logo.src='logo.png';logo.alt='Logo TPQ Alfalah';logo.className='ws-logo';hero.append(logo);
+  for(const [tag,cls,text] of [['h2','ws-greeting','GRAFIK PRESTASI'],['div','ws-kicker','TPQ MUSLIMAT NU ALFALAH'],['div','ws-kicker','Dk Bandung Ds Kendayakan'],['strong','ws-sub',"Mencetak Generasi Berakhlaq Qur'ani"]]){const n=el(tag,text);n.className=cls;hero.append(n);}area.append(hero);
+  const note=el('p','Memuat pilihan…');area.append(note);
+  const [students,subjects]=await Promise.all([wali?rpc('lihat_anak_wali'):query(db.from('santri').select('id,nama_lengkap,nis').order('nama_lengkap').limit(1000)),read('mata_pelajaran')]);
+  if(!valid())return;if(!students.length){note.textContent='Belum ada santri yang tersedia.';return;}note.remove();
+  const sel=el('select'),subject=el('select'),mode=el('select'),period=el('select'),month=el('input'),from=el('input'),to=el('input');
+  for(const r of students)sel.append(new Option((r.nama_santri||r.nama_lengkap)+' | '+(r.nis||'—'),String(wali?r.santri_id:r.id)));
+  subject.append(new Option('Semua mata pelajaran',''));for(const r of subjects.sort((a,b)=>a.nama.localeCompare(b.nama,'id')))subject.append(new Option(r.nama,String(r.id)));
+  for(const [v,t] of [['month','Bulanan'],['semester','Semester'],['year','Tahunan (tahun pelajaran)'],['manual','Manual']])mode.append(new Option(t,v));
+  month.type='month';month.value=month.max=today().slice(0,7);from.type=to.type='date';from.max=to.max=today();
+  const filters=el('div');filters.className='ws-att-filter';area.append(filters);
+  function field(t,i){const l=el('label',t);l.append(i);filters.append(l);return l;}
+  field('Nama santri',sel);field('Mata pelajaran',subject);field('Periode grafik',mode);const ml=field('Bulan dan tahun',month),pl=field('Periode pendidikan',period),fl=field('Dari tanggal',from),tl=field('Sampai tanggal',to);
+  let sem=[],years=[];try{[sem,years]=await Promise.all([read('semester'),read('tahun_ajaran')]);}catch(e){area.append(el('p','Kalender pendidikan tidak dapat dimuat. Gunakan Bulanan atau Manual.'));}if(!valid())return;
+  const result=el('div');area.append(result);let seq=0;
+  function sync(reset){const v=mode.value;ml.hidden=v!=='month';pl.hidden=!['semester','year'].includes(v);fl.hidden=tl.hidden=v!=='manual';
+   if(reset){period.replaceChildren();if(v==='semester')for(const r of sem)period.append(new Option((years.find(y=>String(y.id)===String(r.tahun_ajaran_id))?.nama||'')+' • '+r.nama,String(r.id)));if(v==='year')for(const r of years)period.append(new Option(r.nama,String(r.id)));const active=sem.find(r=>r.aktif);if(active)period.value=String(v==='year'?active.tahun_ajaran_id:active.id);}
+   if(v==='month'){const [y,m]=month.value.split('-').map(Number);from.value=month.value+'-01';to.value=month.value+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');}
+   if(v==='semester'||v==='year'){const list=v==='year'?years.filter(r=>String(r.id)===period.value):sem.filter(r=>String(r.id)===period.value);from.value=list[0]?.tanggal_mulai||'';to.value=list[0]?.tanggal_selesai||'';}
+   if(v!=='manual'&&to.value>today())to.value=today();
+  }
+  async function load(){const token=++seq,a=from.value,b=to.value;result.replaceChildren(el('p','Memuat nilai…'));if(!a||!b||a>b||b>today()){result.textContent='Rentang tanggal tidak valid.';return;}
+   try{const rows=await rpc('lihat_grafik_prestasi',{p_santri_id:Number(sel.value),p_tanggal_awal:a,p_tanggal_akhir:b,p_pelajaran_id:subject.value?Number(subject.value):null});if(!valid()||token!==seq)return;
+    result.replaceChildren(el('h3',sel.selectedOptions[0].text),el('p',subject.selectedOptions[0].text+' • '+tanggal4b(a)+' – '+tanggal4b(b)));
+    if(!rows.length){result.append(el('p',wali?'Belum ada nilai evaluasi yang dapat ditampilkan pada periode ini. Nilai mengikuti penerbitan rapor.':'Belum ada data nilai evaluasi pada periode ini.'));return;}
+    const vals=rows.map(r=>Number(r.nilai));if(vals.some(n=>!Number.isFinite(n)||n<0||n>100)){result.append(el('p','Data nilai tidak valid.'));return;}
+    const avg=xs=>xs.reduce((s,n)=>s+n,0)/xs.length,groups=new Map();
+    for(const r of rows){const key=mode.value==='month'||mode.value==='manual'?r.tanggal:mode.value==='semester'?r.tanggal.slice(0,7):String(r.semester_id);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(Number(r.nilai));}
+    const points=[...groups].map(([key,xs])=>({label:mode.value==='year'?(sem.find(s=>String(s.id)===key)?.nama||'Semester '+key):key,value:avg(xs),count:xs.length}));
+    const grid=el('div');grid.className='ws-prestasi-grid';for(const [label,n] of [['Rata-rata',avg(vals)],['Nilai terakhir (rata-rata tanggal terakhir)',avg(rows.filter(r=>r.tanggal===rows[rows.length-1].tanggal).map(r=>Number(r.nilai)))],['Terendah',Math.min(...vals)],['Tertinggi',Math.max(...vals)]]){const c=el('div'),v=el('strong',fmt(n));v.style.color=color(n);c.append(v,el('span',label));grid.append(c);}result.append(grid,el('p',rows.length+' nilai evaluasi • Rata-rata setiap batang berdasarkan nilai yang tersedia.'));
+    const wrap=el('div');wrap.className='ws-prestasi-scroll';const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),w=Math.max(340,48+points.length*82);svg.setAttribute('viewBox',`0 0 ${w} 245`);svg.style.width='100%';svg.style.minWidth=w+'px';svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafik nilai evaluasi');
+    function draw(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;svg.append(n);}
+    for(const n of [0,25,50,75,100]){const y=190-n*1.6;draw('line',{x1:35,x2:w-5,y1:y,y2:y,stroke:'#dce4dd'});draw('text',{x:30,y:y+4,'text-anchor':'end','font-size':10,fill:'#34483c'},n);}
+    points.forEach((p,i)=>{const x=35+(i+.5)*(w-40)/points.length,y=190-p.value*1.6;draw('rect',{x:x-20,y,width:40,height:p.value*1.6,rx:3,fill:color(p.value)});draw('text',{x,y:y-7,'text-anchor':'middle','font-size':11,'font-weight':'bold',fill:'#172c23'},fmt(p.value));draw('text',{x,y:210,'text-anchor':'middle','font-size':10,fill:'#172c23'},p.label);draw('text',{x,y:226,'text-anchor':'middle','font-size':10,fill:'#34483c'},p.count+' nilai');});wrap.append(svg);result.append(wrap,el('p','Hijau 90–100: Sangat baik • Kuning >50 hingga <90: Perlu ditingkatkan • Merah 0–50: Perlu pendampingan.'));
+   }catch(e){if(valid()&&token===seq)result.textContent='Data gagal dimuat: '+e.message;}}
+  btn('Muat ulang',load,filters);sel.onchange=subject.onchange=from.onchange=to.onchange=load;mode.onchange=()=>{sync(true);load();};period.onchange=month.onchange=()=>{sync(false);load();};sync(true);await load();
+ }
+ show=async function(m){await previous(m);if(allowed()&&m[1]==='laporan_kartu_prestasi'&&$('heading').textContent==='KARTU PRESTASI'){btn('Grafik Prestasi',()=>open(m));}};
+ document.head.append(el('style',`.ws-prestasi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ws-prestasi-grid>div{background:#f0f5ef;border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px}.ws-prestasi-grid strong{font-size:24px}.ws-prestasi-grid span{font-size:12px}.ws-prestasi-scroll{overflow-x:auto;max-width:100%;min-width:0}.ws-prestasi-scroll svg{display:block}`));
+})();
