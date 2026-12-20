@@ -489,7 +489,7 @@ Kecamatan Warureja Kabupaten Tegal
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=ws03b1-20261218"></script>
+<script src="app.js?v=ws04c9d6e-20261220"></script>
 
 <script>
 /* PAKET 5A - TAMPILAN RESPONSIF */
@@ -507,7 +507,7 @@ items:['Data Santri','Data Kelas']
 },
 {
 judul:'PENDIDIKAN DAN PEMBELAJARAN',
-items:['Jadwal Pelajaran','Jadwal','Absensi','Kartu Prestasi','Nilai & Rapor']
+items:['Jadwal Pelajaran','Jadwal','Absensi','Kartu Prestasi','Capaian Bacaan Al-Qur’an','Nilai & Rapor']
 },
 {
 judul:'ADMINISTRASI KEUANGAN',
@@ -544,6 +544,7 @@ const ikon={
 'Jadwal Pelajaran':'📅',
 'Absensi':'📋',
 'Kartu Prestasi':'📖',
+'Capaian Bacaan Al-Qur’an':'📈',
 'Nilai & Rapor':'🎓',
 'Syahriyah':'💳',
 'Pembayaran Kegiatan':'🧾',
@@ -721,7 +722,7 @@ console.error('Service Worker gagal:',error);
  const app=document.getElementById('app'),menu=document.getElementById('menu'),heading=document.getElementById('heading');
  const nav=document.createElement('nav');nav.id='ws03nav';nav.className='noprint';nav.setAttribute('aria-label','Navigasi utama');nav.hidden=true;app.append(nav);
  const defs=[['Beranda','M3 10 12 3 21 10V21H15V14H9V21H3Z'],['Pendidikan','M2 9 12 4 22 9 12 14Z M6 11V17Q12 22 18 17V11'],['Menu','M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z'],['Keuangan','M3 5H21V20H3Z M21 10H15V15H21 M17 12.5H17.1'],['Profil','M12 3A4 4 0 1 0 12 11A4 4 0 1 0 12 3 M4 21V19Q4 14 12 14Q20 14 20 19V21']];
- const names=[null,['Jadwal','Jadwal Pelajaran','Absensi','Kartu Prestasi','Nilai & Rapor'],null,['Syahriyah','Pembayaran Kegiatan','Buku Kas','Ringkasan Kas'],null];
+ const names=[null,['Jadwal','Jadwal Pelajaran','Absensi','Kartu Prestasi','Capaian Bacaan Al-Qur’an','Nilai & Rapor'],null,['Syahriyah','Pembayaran Kegiatan','Buku Kas','Ringkasan Kas'],null];
  const existing=()=>Array.from(menu.querySelectorAll('button'));
  const find=i=>existing().find(b=>names[i]?.includes(b.dataset.nama5a||b.textContent.trim()));
  let busy=false;
