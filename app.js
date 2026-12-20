@@ -5348,12 +5348,32 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
   `));
 })();
 
-/* WS.04C.9D.6F.1 — notifikasi dan ruang pintasan bawah */
+/* WS.04C.9D.6F.3 — notifikasi ringkas */
 (function(){
- const notice=$('msg');
- notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
- document.head.append(el('style',`@media screen{body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}html{scroll-padding-bottom:150px}#msg:not(:empty){position:fixed!important;top:calc(12px + env(safe-area-inset-top,0px));bottom:auto!important;left:12px;right:12px;width:auto!important;max-width:680px;margin:0 auto!important;z-index:2147483646;background:#fff;color:#174b34;padding:14px 38px 14px 14px;border:1px solid #9bbbaa;border-radius:12px;box-shadow:0 4px 20px #0003;overflow-wrap:anywhere;max-height:40vh;overflow:auto;cursor:pointer}#msg:empty{display:none!important}}@media print{#msg{display:none!important}}`));
- notice.title='Ketuk untuk menutup notifikasi';notice.addEventListener('click',()=>msg(''));
+ const source=$('msg');
+ const toast=el('div');toast.id='ws-toast-6f3';toast.hidden=true;
+ const symbol=el('span'),body=el('div'),title=el('strong'),detail=el('div'),close=el('button','×');
+ symbol.className='ws-toast-symbol';symbol.setAttribute('aria-hidden','true');body.className='ws-toast-body';detail.className='ws-toast-detail';close.type='button';close.className='ws-toast-close';close.setAttribute('aria-label','Tutup notifikasi');
+ body.append(title,detail);toast.append(symbol,body,close);document.body.append(toast);
+ source.setAttribute('aria-hidden','true');
+ document.head.append(el('style',`#msg{display:none!important}#ws-toast-6f3[hidden]{display:none!important}
+ @media screen{body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}html{scroll-padding-bottom:150px}
+ #ws-toast-6f3{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:440px;margin:0 auto;z-index:2147483646;display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #cbd5e1;border-left:4px solid #64748b;border-radius:12px;background:#fff;color:#334155;box-shadow:0 5px 20px #0002;box-sizing:border-box;max-height:40vh;overflow:auto;font-size:14px;line-height:1.4}
+ #ws-toast-6f3[data-kind=success]{border-color:#b7dfc5;border-left-color:#16803d;color:#166534}#ws-toast-6f3[data-kind=error]{border-color:#f1c1c1;border-left-color:#b91c1c;color:#991b1b}
+ #ws-toast-6f3 .ws-toast-symbol{flex:0 0 23px;height:23px;border:1.5px solid currentColor;border-radius:50%;display:grid;place-items:center;font-weight:bold;font-size:15px;box-sizing:border-box}
+ #ws-toast-6f3 .ws-toast-body{flex:1;min-width:0;overflow-wrap:anywhere}#ws-toast-6f3 strong{display:block;font-size:14px}#ws-toast-6f3 .ws-toast-detail{font-size:13px;margin-top:2px;color:#334155;white-space:pre-wrap}
+ #ws-toast-6f3 .ws-toast-close{flex:0 0 32px;width:32px;min-width:0;height:32px;min-height:0;padding:0;margin:-3px -5px 0 0;background:transparent;color:#475569;border:0;box-shadow:none;font-size:24px;line-height:1;cursor:pointer}}
+ @media print{#ws-toast-6f3{display:none!important}}`));
+ let timer;function hide(){clearTimeout(timer);toast.hidden=true;}
+ close.addEventListener('click',()=>{hide();msg('');});
+ function render(){clearTimeout(timer);const text=source.textContent.trim();if(!text){hide();return;}
+ const error=/gagal|ditolak|kesalahan|error|permission denied|not allowed|invalid|violat|tidak (?:berhasil|dapat|bisa|valid|diizinkan)|belum terhapus|harus|wajib|dilarang|failed|duplicate|network|fetch|denied/i.test(text);
+ const success=!error&&/\bberhasil\b|sukses|memenuhi ketentuan/i.test(text);
+ const kind=error?'error':success?'success':'info';toast.dataset.kind=kind;toast.setAttribute('role',error?'alert':'status');toast.setAttribute('aria-live',error?'assertive':'polite');
+ symbol.textContent=error?'!':success?'✓':'i';title.textContent=error?'Perhatian':success?'Berhasil!':'Informasi';detail.textContent=text;toast.hidden=false;
+ if(success)timer=setTimeout(hide,4000);
+ }
+ new MutationObserver(render).observe(source,{childList:true,characterData:true,subtree:true});render();
 })();
 
 start().catch(e=>msg(e.message));
