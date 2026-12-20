@@ -5358,19 +5358,35 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
  source.setAttribute('aria-hidden','true');
  document.head.append(el('style',`#msg{display:none!important}#ws-toast-6f3[hidden]{display:none!important}
  @media screen{body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}html{scroll-padding-bottom:150px}
- #ws-toast-6f3{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:440px;margin:0 auto;z-index:2147483646;display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #cbd5e1;border-left:4px solid #64748b;border-radius:12px;background:#fff;color:#334155;box-shadow:0 5px 20px #0002;box-sizing:border-box;max-height:40vh;overflow:auto;font-size:14px;line-height:1.4}
+ #ws-toast-6f3{position:fixed;top:auto;bottom:var(--ws-toast-bottom,calc(100px + env(safe-area-inset-bottom,0px)));left:12px;right:12px;max-width:440px;margin:0 auto;z-index:2147483646;display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #cbd5e1;border-left:4px solid #64748b;border-radius:12px;background:#fff;color:#334155;box-shadow:0 5px 20px #0002;box-sizing:border-box;max-height:40vh;overflow:auto;font-size:14px;line-height:1.4}
  #ws-toast-6f3[data-kind=success]{border-color:#b7dfc5;border-left-color:#16803d;color:#166534}#ws-toast-6f3[data-kind=error]{border-color:#f1c1c1;border-left-color:#b91c1c;color:#991b1b}
  #ws-toast-6f3 .ws-toast-symbol{flex:0 0 23px;height:23px;border:1.5px solid currentColor;border-radius:50%;display:grid;place-items:center;font-weight:bold;font-size:15px;box-sizing:border-box}
  #ws-toast-6f3 .ws-toast-body{flex:1;min-width:0;overflow-wrap:anywhere}#ws-toast-6f3 strong{display:block;font-size:14px}#ws-toast-6f3 .ws-toast-detail{font-size:13px;margin-top:2px;color:#334155;white-space:pre-wrap}
  #ws-toast-6f3 .ws-toast-close{flex:0 0 32px;width:32px;min-width:0;height:32px;min-height:0;padding:0;margin:-3px -5px 0 0;background:transparent;color:#475569;border:0;box-shadow:none;font-size:24px;line-height:1;cursor:pointer}}
  @media print{#ws-toast-6f3{display:none!important}}`));
+ // WS.04C.9D.6F.4: posisi mengikuti batas atas navigasi aktual.
+ function positionToast(){
+   const nav=document.getElementById('ws03nav');
+   const rect=nav?.getBoundingClientRect();
+   const visible=nav&&!nav.hidden&&rect.height>0&&getComputedStyle(nav).visibility!=='hidden'&&getComputedStyle(nav).display!=='none';
+   const viewport=window.visualViewport;
+   const height=document.documentElement.clientHeight;
+   const lower=viewport?Math.min(height,viewport.offsetTop+viewport.height):height;
+   const edge=visible&&rect.top<lower?rect.top:lower;
+   toast.style.setProperty('--ws-toast-bottom',Math.max(12,height-edge+12)+'px');
+ }
+ window.addEventListener('resize',positionToast);
+ window.visualViewport?.addEventListener('resize',positionToast);
+ window.visualViewport?.addEventListener('scroll',positionToast);
+ const nav=document.getElementById('ws03nav');
+ if(nav&&typeof ResizeObserver!=='undefined')new ResizeObserver(positionToast).observe(nav);
  let timer;function hide(){clearTimeout(timer);toast.hidden=true;}
  close.addEventListener('click',()=>{hide();msg('');});
  function render(){clearTimeout(timer);const text=source.textContent.trim();if(!text){hide();return;}
  const error=/gagal|ditolak|kesalahan|error|permission denied|not allowed|invalid|violat|tidak (?:berhasil|dapat|bisa|valid|diizinkan)|belum terhapus|harus|wajib|dilarang|failed|duplicate|network|fetch|denied/i.test(text);
  const success=!error&&/\bberhasil\b|sukses|memenuhi ketentuan/i.test(text);
  const kind=error?'error':success?'success':'info';toast.dataset.kind=kind;toast.setAttribute('role',error?'alert':'status');toast.setAttribute('aria-live',error?'assertive':'polite');
- symbol.textContent=error?'!':success?'✓':'i';title.textContent=error?'Perhatian':success?'Berhasil!':'Informasi';detail.textContent=text;toast.hidden=false;
+ symbol.textContent=error?'!':success?'✓':'i';title.textContent=error?'Perhatian':success?'Berhasil!':'Informasi';detail.textContent=text;positionToast();toast.hidden=false;
  if(success)timer=setTimeout(hide,4000);
  }
  new MutationObserver(render).observe(source,{childList:true,characterData:true,subtree:true});render();
