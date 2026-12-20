@@ -5259,8 +5259,12 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
     }catch(e){if(valid()){initial.textContent='Pilihan gagal dimuat: '+e.message;btn('Coba lagi',open,area);}return;}
     if(!valid())return;
     students=(students||[]).filter(s=>safeId(studentKey(s,wali)));
+    const classRows=await query(db.from('kelas').select('id,nama_kelas'));
+    if(!valid())return;
+    const quranClasses=new Set(classRows.filter(k=>/^(5|6)$/.test(String(k.nama_kelas).trim())).map(k=>String(k.id)));
+    students=students.filter(s=>quranClasses.has(String(s.kelas_id)));
     semesters=(semesters||[]).filter(s=>safeId(s.id)&&s.tanggal_mulai&&s.tanggal_selesai);
-    if(!students.length||!semesters.length){initial.textContent=!students.length?'Belum ada santri yang tersedia untuk akun ini.':'Belum ada kalender semester yang tersedia.';return;}
+    if(!students.length||!semesters.length){initial.textContent=!students.length?'Belum ada santri kelas 5 atau 6 yang tersedia untuk akun ini.':'Belum ada kalender semester yang tersedia.';return;}
     initial.remove();
     const formBox=node('form','ws9d-filters noprint'),select=el('select'),sem=el('select'),view=el('select'),metric=el('select'),mode=el('select'),from=dateInput(),to=dateInput();
     for(const s of students)option(select,studentName(s)+(s.nis?' | '+s.nis:''),studentKey(s,wali));
@@ -5342,6 +5346,14 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
     @media(max-width:600px){.ws9d-filters{grid-template-columns:1fr;padding:10px}.ws9d-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media print{.ws9d-filters{display:none!important}.ws9d-chart-scroll{overflow:visible!important;break-inside:avoid;border:0;padding:0}.ws9d-chart-scroll svg{min-width:0!important;width:100%!important;height:auto!important;max-height:90mm}.ws9d-stats{break-inside:avoid}.ws9d-report td{white-space:normal!important}.ws9d-report{margin:0}.ws9d-stat{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
   `));
+})();
+
+/* WS.04C.9D.6F.1 — notifikasi dan ruang pintasan bawah */
+(function(){
+ const notice=$('msg');
+ notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+ document.head.append(el('style',`@media screen{body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))!important}html{scroll-padding-bottom:150px}#msg:not(:empty){position:fixed!important;top:calc(12px + env(safe-area-inset-top,0px));bottom:auto!important;left:12px;right:12px;width:auto!important;max-width:680px;margin:0 auto!important;z-index:2147483646;background:#fff;color:#174b34;padding:14px 38px 14px 14px;border:1px solid #9bbbaa;border-radius:12px;box-shadow:0 4px 20px #0003;overflow-wrap:anywhere;max-height:40vh;overflow:auto;cursor:pointer}#msg:empty{display:none!important}}@media print{#msg{display:none!important}}`));
+ notice.title='Ketuk untuk menutup notifikasi';notice.addEventListener('click',()=>msg(''));
 })();
 
 start().catch(e=>msg(e.message));
