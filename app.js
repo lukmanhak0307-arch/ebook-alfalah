@@ -30,7 +30,7 @@ async function show(m){msg('');$('heading').textContent=m[0];$('tools').replaceC
  const t=$('content').querySelector('table');if(t)t.classList.add('ws03-jadwal');
  }
  }else table(rows);btn('Muat ulang',()=>show(m));btn('Cetak / Simpan PDF',()=>window.print());const admin=profile.role==='admin'&&profile.disetujui,guru=staff.includes(profile.role)&&profile.disetujui;
-if(source==='santri'&&admin){btn('Tambah santri',()=>form(m,'Biodata baru',biodata(),v=>query(db.from('santri').insert(v))));btn('Edit biodata',async()=>form(m,'Pilih santri',[['id','Nama santri',await santri()]],async v=>{const r=await query(db.from('santri').select('*').eq('id',v.id).single());form(m,'Edit biodata',biodata(r),d=>query(db.from('santri').update(d).eq('id',r.id).select('id').single()))},true));btn('Status santri',async()=>action(m,'Status santri','atur_status_santri',[['p_santri_id','Santri',await santri()],['p_status','Status',['aktif','alumni','dropout']]]));btn('Hubungkan wali',async()=>action(m,'Hubungkan wali','hubungkan_wali_santri',[['p_santri_id','Santri',await santri()],['p_wali_id','Wali',opts((await read('profiles')).filter(r=>r.role==='wali_santri'&&r.disetujui),r=>r.nama_lengkap)],['p_hubungan','Hubungan','text','Orang Tua']]));}
+if(source==='santri'&&admin){btn('Tambah santri',()=>biodataWS05C(m));btn('Edit biodata',async()=>form(m,'Pilih santri',[['id','Nama santri',await santri()]],async v=>{const r=await query(db.from('santri').select('*').eq('id',v.id).single());await biodataWS05C(m,r)},true));btn('Status santri',async()=>action(m,'Status santri','atur_status_santri',[['p_santri_id','Santri',await santri()],['p_status','Status',['aktif','alumni','dropout']]]));btn('Hubungkan wali',async()=>action(m,'Hubungkan wali','hubungkan_wali_santri',[['p_santri_id','Santri',await santri()],['p_wali_id','Wali',opts((await read('profiles')).filter(r=>r.role==='wali_santri'&&r.disetujui),r=>r.nama_lengkap)],['p_hubungan','Hubungan','text','Orang Tua']]));}
 if(source==='kelas'&&admin){btn('Penempatan kelas',async()=>action(m,'Penempatan kelas','atur_kelas_santri',[['p_santri_id','Santri',await santri()],['p_kelas_id','Kelas',await kelas()],['p_semester_id','Semester',await semester()]]));btn('Kenaikan kelas massal',async()=>{const k=await kelas(),s=await semester();form(m,'Kenaikan kelas massal',[['p_kelas_asal','Kelas asal',k],['p_kelas_tujuan','Kelas tujuan',k],['p_semester_asal','Semester asal',s],['p_semester_tujuan','Semester tujuan',s]],v=>{if(!confirm('Pindahkan seluruh santri aktif yang memenuhi syarat?'))throw Error('Dibatalkan');return rpc('pindah_kelas_massal',v)})});btn('Atur wali kelas',async()=>action(m,'Wali kelas','atur_wali_kelas',[['p_kelas_id','Kelas',await kelas()],['p_pengajar_id','Pengajar (kosong untuk melepas)',opts((await read('profiles')).filter(r=>r.role==='pengajar'&&r.disetujui),r=>r.nama_lengkap),null,true]]));}
 if(source==='jadwal_pembelajaran')btn('Pilih jadwal kelas',async()=>form(m,'Pilih jadwal',[['kelas','Kelas',await kelas()],['semester','Semester',await semester()]],async v=>{const p=await pelajaran();table(rows.filter(r=>String(r.kelas_id)===v.kelas&&String(r.semester_id)===v.semester).map(r=>({Hari:r.hari,Jam:r.jam_ke,Pelajaran:p.find(x=>x[0]===String(r.mata_pelajaran_id))?.[1]||r.mata_pelajaran_id})))},true));
 if(source==='laporan_absensi_harian'&&guru)btn('Input absensi',async()=>action(m,'Absensi','simpan_absensi_santri',[['p_riwayat_kelas_id','Santri dan kelas',await riwayat()],['p_tanggal','Tanggal','date',today()],['p_status','Kehadiran',[['H','Hadir'],['S','Sakit'],['I','Izin'],['A','Alfa']]],['p_keterangan','Keterangan','textarea',null,true]]));
@@ -5391,5 +5391,45 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
  }
  new MutationObserver(render).observe(source,{childList:true,characterData:true,subtree:true});render();
 })();
+
+/* WS.05C.1 — khusus biodata santri */
+async function biodataWS05C(m,r={}){
+ const actor=profile?.id;
+ const classes=await read('kelas');
+ if(profile?.id!==actor||profile?.role!=='admin'||!profile.disetujui)return;
+ const area=$('content');area.replaceChildren(el('h3',r.id?'Edit biodata':'Biodata baru'));
+ const f=el('form'), inputs={};f.className='ws05c-biodata';
+ const groups={nis:'Identitas Santri',alamat:'Alamat Santri',anak_ke:'Keterangan Keluarga',kelas_saat_masuk:'Riwayat Pendidikan',nama_ayah:'Identitas Orang Tua',nama_wali:'Identitas Wali'};
+ const choices={jenis_kelamin:['Laki-laki','Perempuan'],status_dalam_keluarga:['Anak Kandung','Anak Tiri','Anak Angkat','Lainnya'],kelas_saat_masuk:[...new Set(classes.map(x=>String(x.nama_kelas)))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}))};
+ function toggle(text,fn){const l=el('label'),c=el('input');c.type='checkbox';c.style.cssText='width:auto;min-height:0;margin-right:8px';l.append(c,document.createTextNode(text));f.append(l);c.onchange=()=>{if(c.checked)fn();};return c;}
+ const copy=(from,to)=>{for(const k of ['alamat','desa','kecamatan','kabupaten'])inputs[k+to].value=inputs[k+from].value;};
+ let sameParent,sameWali,who;
+ for(const [k,label,type] of fields4b){
+  if(groups[k])f.append(el('h3',groups[k]));
+  if(k==='alamat_orang_tua')sameParent=toggle('Alamat orang tua sama dengan alamat santri',()=>copy('','_orang_tua'));
+  if(k==='nama_wali'){const l=el('label','Wali mengikuti');who=el('select');for(const [v,t] of [['','Isi manual'],['ayah','Ayah'],['ibu','Ibu']]){const o=el('option',t);o.value=v;who.append(o);}l.append(who);f.append(l);}
+  if(k==='alamat_wali')sameWali=toggle('Alamat wali sama dengan alamat orang tua',()=>copy('_orang_tua','_wali'));
+  const l=el('label',label);let i;
+  if(choices[k]){i=el('select');const values=[...choices[k]];if(r[k]&&!values.includes(String(r[k])))values.push(String(r[k]));for(const v of ['',...values]){const o=el('option',v||'-- Pilih --');o.value=v;i.append(o);}}
+  else{i=el('input');i.type=type;if(type==='number'){i.step='1';i.min='1';}if(type==='date')i.max=today();}
+  i.name=k;i.value=r[k]??'';i.required=['nis','nama_lengkap'].includes(k);if(k==='nik'){i.inputMode='numeric';i.pattern='[0-9]{16}';i.maxLength=16;i.title='NIK harus 16 digit angka';}if(k==='tahun_masuk'){i.min='1900';i.max=today().slice(0,4);}
+  inputs[k]=i;l.append(i);f.append(l);
+ }
+ function sync(){if(sameParent.checked)copy('','_orang_tua');if(who.value){inputs.nama_wali.value=inputs['nama_'+who.value].value;inputs.pekerjaan_wali.value=inputs['pekerjaan_'+who.value].value;}if(sameWali.checked)copy('_orang_tua','_wali');}
+ who.onchange=()=>{if(who.value){sameWali.checked=true;sync();}};
+ f.addEventListener('input',e=>{if(e.target===inputs.tanggal_masuk&&inputs.tanggal_masuk.value)inputs.tahun_masuk.value=inputs.tanggal_masuk.value.slice(0,4);sync();});
+ const save=el('button','Simpan');save.type='submit';f.append(save);area.append(f);const cancel=btn('Batal',()=>show(m),area);
+ let busy=false,stored=false;
+ f.onsubmit=async e=>{e.preventDefault();if(busy||stored)return;busy=true;save.disabled=true;cancel.disabled=true;msg('');try{
+  if(profile?.id!==actor||profile?.role!=='admin'||!profile.disetujui)throw Error('Akses ditolak');sync();const v={};for(const [k,,t] of fields4b){const x=inputs[k].value.trim();v[k]=x===''?null:t==='number'?Number(x):x;}
+  if(!v.nis||!v.nama_lengkap)throw Error('NIS dan nama lengkap wajib diisi.');if(v.nik&&!/^\d{16}$/.test(v.nik))throw Error('NIK harus 16 digit angka.');
+  for(const k of ['tanggal_lahir','tanggal_masuk'])if(v[k]&&v[k]>today())throw Error('Tanggal tidak boleh melebihi hari ini.');
+  if(v.tanggal_lahir&&v.tanggal_masuk&&v.tanggal_masuk<v.tanggal_lahir)throw Error('Tanggal masuk tidak boleh sebelum tanggal lahir.');if(v.tanggal_masuk)v.tahun_masuk=Number(v.tanggal_masuk.slice(0,4));
+  const dup=await query(db.from('santri').select('id').eq('nis',v.nis).limit(2));if(dup.some(x=>String(x.id)!==String(r.id)))throw Error('NIS sudah digunakan santri lain.');
+  if(r.id)await query(db.from('santri').update(v).eq('id',r.id).select('id').single());else await query(db.from('santri').insert(v).select('id').single());stored=true;
+  try{await show(m);msg('Biodata berhasil disimpan.');}catch(err){msg('Biodata berhasil disimpan. Muat ulang daftar santri.');}
+ }catch(err){msg(err.message);}finally{busy=false;save.disabled=stored;cancel.disabled=false;}};
+ f.scrollIntoView({block:'start'});
+}
 
 start().catch(e=>msg(e.message));
