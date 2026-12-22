@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05B.5</small>
+<small>Dk Bandung Ds Kendayakan · WS.05B.6</small>
 </div>
 </header>
 
@@ -1071,8 +1071,12 @@ console.error('Service Worker gagal:',error);
 })();
 </script>
 <style>
-.menu-icon-5a.af-prestasi img,#app .ws-icon.af-prestasi img{object-fit:contain;filter:none}
-.menu-icon-5a.af-prestasi,#app .ws-icon.af-prestasi{background:transparent;box-shadow:none;padding:0}
+/* WS.05B.6: Kartu Prestasi full tile artwork, separate readable caption */
+#menu button:has(>.af-prestasi),#app .ws-services .ws-service:has(>.af-prestasi){padding:3px 3px 7px;gap:3px;justify-content:flex-start;overflow:hidden}
+#menu button>.menu-icon-5a.af-prestasi,#app .ws-services .ws-service>.ws-icon.af-prestasi{display:block;width:100%;height:auto;aspect-ratio:287/360;background:transparent;box-shadow:none;padding:0;border-radius:8px;overflow:hidden}
+#menu button>.af-prestasi img,#app .ws-services .ws-service>.af-prestasi img{display:block;width:100%;height:100%;object-fit:contain;filter:none}
+#menu button:has(>.af-prestasi)>span:last-child,#app .ws-services .ws-service:has(>.af-prestasi)>.ws-label{padding:2px 1px;line-height:1.2;text-align:center}
+
 </style>
 </body>
 </html>
