@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05B.3</small>
+<small>Dk Bandung Ds Kendayakan · WS.05B.4</small>
 </div>
 </header>
 
@@ -1021,6 +1021,51 @@ console.error('Service Worker gagal:',error);
  if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(nav);
  new MutationObserver(measure).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden']});
  window.addEventListener('resize',measure);measure();
+})();
+</script>
+
+<style id="ws05b4-style">
+@media screen {
+ #app button,#login button,#app label,#login label,#heading,#app th,#app dt,#app .ws-label,#app input::placeholder {text-transform:capitalize}
+ #app th.af54-abbr {text-transform:uppercase}
+ #app td.af54-status {text-transform:capitalize}
+ #app :is(th,td).af54-number {text-align:center}
+ #app :is(th,td).af54-id {white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:112px}
+ #content .tabel-scroll-5a :is(td,th){padding:8px 9px!important;line-height:1.4;min-height:0;height:auto}
+ #content .tabel-scroll-5a {max-width:100%;overflow-x:auto}
+ #content .tabel-scroll-5a.af54-overflow::after {content:'↔ Geser Tabel Untuk Melihat Kolom Lainnya';display:block;position:sticky;left:0;width:fit-content;max-width:100%;padding:8px 4px;color:#426451;font-size:12px;white-space:normal}
+ #app select {min-width:0;max-width:100%;width:100%;padding-right:28px;text-overflow:ellipsis}
+ .af54-semester {display:block;color:#426451;font-size:12px;line-height:1.4;overflow-wrap:anywhere;margin:-6px 0 10px}
+}
+@media print {.af54-semester{display:none!important}}
+</style>
+<script>
+/* WS.05B.4 — presentation only; original labels and values retained. */
+(function(){
+ const app=document.getElementById('app');if(!app)return;
+ const abbr=new Set(['rh','smt','na','nis','nik','nspq','tpq','psb','nu','hp','pdf','id','uts','uas','kk','wa','wib','npsn']);
+ const numeric=new Set(['rh','smt','na','uts','uas','jumlah evaluasi','bobot evaluasi','bobot semester','nilai akhir','nilai','bobot rh','bobot smt']);
+ const norm=x=>x.trim().toLowerCase().replaceAll('_',' ');
+ const ro=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{for(const e of entries){const w=e.target.closest('.tabel-scroll-5a');if(w)w.classList.toggle('af54-overflow',w.scrollWidth>w.clientWidth+2);}}):null;
+ const watched=new WeakSet();let pending=false;
+ function scan(){pending=false;
+  for(const t of app.querySelectorAll('#content table')){
+   const row=t.tHead?.rows[0]||t.rows[0];if(!row)continue;
+   for(const h of row.cells){if(h.tagName!=='TH')continue;const k=norm(h.textContent);h.classList.toggle('af54-abbr',abbr.has(k));
+    for(const r of t.rows){const c=r.cells[h.cellIndex];if(!c||r.cells.length!==row.cells.length)continue;c.classList.toggle('af54-number',numeric.has(k));c.classList.toggle('af54-id',['nis','nik','nspq'].includes(k));if(c.tagName==='TD')c.classList.toggle('af54-status',k==='status');}
+   }
+   const w=t.closest('.tabel-scroll-5a');if(w){w.classList.toggle('af54-overflow',w.scrollWidth>w.clientWidth+2);if(ro&&!watched.has(t)){watched.add(t);ro.observe(t);ro.observe(w);}}
+  }
+  for(const sel of app.querySelectorAll('#panel select')){
+   const label=sel.closest('label')||Array.from(sel.labels||[])[0];
+   const labelText=label?Array.from(label.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join(' '):'';
+   if(!/semester/i.test(labelText+' '+sel.name+' '+sel.id))continue;
+   let note=sel.nextElementSibling;if(!note?.classList.contains('af54-semester')){note=document.createElement('small');note.className='af54-semester noprint';sel.after(note);}
+   const val=sel.selectedOptions[0]?.textContent?.trim()||'';if(note.textContent!==val)note.textContent=val;note.hidden=!val;
+  }
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(scan);}}
+ new MutationObserver(schedule).observe(app,{childList:true,subtree:true,characterData:true});app.addEventListener('change',schedule);window.addEventListener('resize',schedule);schedule();
 })();
 </script>
 </body>
