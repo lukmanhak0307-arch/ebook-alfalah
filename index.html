@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05B.2</small>
+<small>Dk Bandung Ds Kendayakan · WS.05B.3</small>
 </div>
 </header>
 
@@ -987,6 +987,40 @@ console.error('Service Worker gagal:',error);
  document.querySelector('#ws03nav button:nth-child(3)')?.click();
  },true);
  new MutationObserver(()=>{if(app.hidden)app.classList.remove('af-profile');}).observe(app,{attributes:true,attributeFilter:['hidden']});
+})();
+</script>
+
+<style id="ws05b3-navigation">
+@media screen {
+ #ws03nav[hidden],#ws03nav button[hidden]{display:none!important}
+ #ws03nav button:not([aria-current="true"]) svg{background:transparent;color:currentColor}
+ #ws03nav button:nth-child(3) svg{width:23px;height:23px;padding:0;border-radius:0;background:transparent;color:currentColor}
+ #ws03nav button[aria-current="true"]{font-weight:700}
+}
+@media screen and (max-width:999px){
+ body:has(#app:not([hidden])){padding-bottom:0!important}
+ #app:not([hidden]){padding-bottom:var(--af-nav-clearance,110px)!important}
+ html{scroll-padding-bottom:var(--af-nav-clearance,110px)}
+ #ws03nav:not([hidden]){grid-template-columns:repeat(var(--af-nav-count,5),minmax(0,1fr))}
+}
+@media print{#ws03nav{display:none!important}#app,body{padding-bottom:0!important}}
+</style>
+<script>
+/* WS.05B.3: measured clearance below last content; no data changes. */
+(function(){
+ const nav=document.getElementById('ws03nav');
+ if(!nav)return;
+ const root=document.documentElement;
+ function measure(){
+  const count=Array.from(nav.children).filter(b=>!b.hidden).length;
+  root.style.setProperty('--af-nav-count',String(Math.max(1,count)));
+  const bottom=parseFloat(getComputedStyle(nav).bottom)||0;
+  const clearance=nav.hidden?0:Math.ceil(nav.getBoundingClientRect().height+Math.max(0,bottom)+20);
+  root.style.setProperty('--af-nav-clearance',clearance+'px');
+ }
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(nav);
+ new MutationObserver(measure).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden']});
+ window.addEventListener('resize',measure);measure();
 })();
 </script>
 </body>
