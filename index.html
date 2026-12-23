@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05C.3</small>
+<small>Dk Bandung Ds Kendayakan · WS.05C.4</small>
 </div>
 </header>
 
@@ -1097,5 +1097,25 @@ console.error('Service Worker gagal:',error);
  body:has(.af-sales-53) #app:not([hidden]){padding-bottom:12px!important}
 }
 </style>
+<style id="ws05c4-kas-kitab">
+/* Scoped to the three-column Kas Kitab report, including print. */
+#content table.af-kas-54 {width:100%!important;table-layout:auto!important;min-width:0!important}
+#content table.af-kas-54 :is(th,td){min-width:0!important}
+#content table.af-kas-54 :is(th,td):first-child{width:1%!important;white-space:nowrap!important;text-align:center!important;padding-inline:5px!important}
+#content table.af-kas-54 :is(th,td):nth-child(2){text-align:left!important;white-space:normal!important;overflow-wrap:anywhere!important}
+#content table.af-kas-54 :is(th,td):nth-child(3){width:1%!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;text-align:right!important;font-variant-numeric:tabular-nums}
+#content table.af-kas-54 tbody tr:last-child td{font-weight:700!important}
+</style>
+<script>
+(function(){
+ const h=document.getElementById('heading'),c=document.getElementById('content');
+ function mark(){for(const t of c.querySelectorAll('.laporan4N table')){
+ const r=t.tHead?.rows[0];const names=r?Array.from(r.cells,x=>x.textContent.trim().toLowerCase()).join('|'):'';
+ t.classList.toggle('af-kas-54',h.textContent.trim()==='Kas Kitab'&&names==='no|uraian|nominal');
+ }}
+ const o=new MutationObserver(mark);for(const n of [h,c])o.observe(n,{childList:true,subtree:true,characterData:true});
+ window.addEventListener('beforeprint',mark);mark();
+})();
+</script>
 </body>
 </html>
