@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05C.5</small>
+<small>Dk Bandung Ds Kendayakan · WS.05C.6</small>
 </div>
 </header>
 
@@ -1148,6 +1148,41 @@ console.error('Service Worker gagal:',error);
  t.classList.toggle('af-buku-55',h.textContent.trim()==='Buku Kas'&&/^tanggal\|jenis\|kategori\|keterangan\|nominal\|nama santri\|petugas\|nomor k[uw]{1,2}itansi$/.test(names));
  }}
  const o=new MutationObserver(mark);for(const n of [h,c])o.observe(n,{childList:true,subtree:true,characterData:true});mark();
+})();
+</script>
+<style id="ws05c6-print-labels">
+/* Match the existing screen convention in printed tables. */
+@media print {
+ #app th {text-transform:capitalize}
+ #app th.af54-abbr {text-transform:uppercase}
+ #app td.af54-status {text-transform:capitalize}
+ #content table.af-buku-55 td:nth-child(5){text-align:right;white-space:nowrap}
+}
+</style>
+<script id="ws05c6-buku-labels">
+(function(){
+ const h=document.getElementById('heading'),c=document.getElementById('content');
+ const labels=['Tanggal','Jenis','Kategori','Keterangan','Nominal','Nama Santri','Petugas','Nomor Kuitansi'];
+ const kinds={pemasukan:'Pemasukan',pengeluaran:'Pengeluaran'};
+ function normalize(){
+  if(h.textContent.trim()!=='Buku Kas')return;
+  for(const t of c.querySelectorAll('table.af-buku-55')){
+   const row=t.tHead?.rows[0]||t.rows[0];
+   if(!row||row.cells.length!==labels.length)continue;
+   for(let i=0;i<labels.length;i++){
+    const cell=row.cells[i];
+    if(cell.tagName==='TH'&&cell.textContent!==labels[i])cell.textContent=labels[i];
+   }
+   for(const r of t.rows){
+    const cell=r.cells[1];if(!cell||cell.tagName!=='TD'||r.cells.length!==labels.length)continue;
+    const value=kinds[cell.textContent.trim().toLowerCase()];
+    if(value&&cell.textContent!==value)cell.textContent=value;
+   }
+  }
+ }
+ const observer=new MutationObserver(normalize);
+ for(const n of [h,c])observer.observe(n,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+ window.addEventListener('beforeprint',normalize);normalize();
 })();
 </script>
 </body>
