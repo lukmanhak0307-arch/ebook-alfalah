@@ -92,7 +92,7 @@ const style3=el('style',`#menu button{min-width:0;font-weight:600} #panel{min-wi
 const tableDasar=table;
 let kamus3={};
 const label3={santri_id:'Nama santri',kelas_id:'Kelas',semester_id:'Semester',mata_pelajaran_id:'Pelajaran',kitab_id:'Kitab',kategori_id:'Kategori',wali_kelas:'Wali kelas',pengajar_id:'Pengajar',petugas_id:'Petugas',role:'Hak akses',disetujui:'Persetujuan'};
-const uang3=/^(nominal|tagihan|dibayar|sisa_tagihan|saldo.*|harga.*|omzet.*|laba.*|total_pembelian|total_pemasukan|total_pengeluaran)$/i;
+const uang3=/^(nominal|tagihan|dibayar|sisa_tagihan|saldo.*|harga.*|omzet.*|laba.*|total_biaya|total_dibayar|total_penjualan|total_pembelian|total_pemasukan|total_pengeluaran)$/i;
 function tampilan3(rows){return rows.map(r=>{const out={};for(const [k,v] of Object.entries(r)){if(['request_id','created_at','foto_url','id','riwayat_kelas_id','nilai_id','prestasi_id','absensi_id','tagihan_id'].includes(k))continue;if(k==='santri_id'&&r.nama_santri)continue;if(k==='kelas_id'&&r.nama_kelas)continue;let value=v;if(v!=null&&kamus3[k])value=kamus3[k][String(v)]??v;if(v!=null&&uang3.test(k)&&Number.isFinite(Number(v)))value=rupiah(v);if(typeof v==='boolean')value=v?'Ya':'Tidak';out[label3[k]||k.replaceAll('_',' ')]=value;}return out;});}
 table=function(rows){tableDasar(tampilan3(rows||[]));if(!rows?.length)return;const t=$('content').querySelector('table');if(!t)return;const search=el('input');search.className='p3filter';search.placeholder='Cari dalam daftar…';search.setAttribute('aria-label','Cari dalam daftar');search.oninput=()=>{for(const tr of Array.from(t.rows).slice(1))tr.hidden=!tr.textContent.toLowerCase().includes(search.value.toLowerCase())};$('content').prepend(search);};
 const show2=show;
@@ -3536,6 +3536,7 @@ async function penjualan4N(){
     rp(r.laba)
   ]));
 
+  wadah.classList.add('af-sales-53');
   wadah.append(
     el('p','Total Kitab Terjual : '+
       data.reduce((a,r)=>
@@ -4439,7 +4440,7 @@ versi5B();
       const t=el('table'),head=t.createTHead().insertRow();
       kolom.forEach(k=>head.append(el('th',k.replaceAll('_',' '))));
       const body=t.createTBody();
-      rows.forEach(r=>{const tr=body.insertRow();kolom.forEach(k=>tr.append(el('td',r[k]==null?'—':String(r[k]))));});
+      rows.forEach(r=>{const tr=body.insertRow();kolom.forEach(k=>tr.append(el('td',r[k]==null?'—':uang3.test(k)&&Number.isFinite(Number(r[k]))?rupiah(r[k]):String(r[k]))));});
       area.append(t);
     }catch(e){if(token===giliran&&boleh()&&$('heading').textContent===judul)$('content').replaceChildren(el('p','Gagal memuat: '+e.message));}
   }
