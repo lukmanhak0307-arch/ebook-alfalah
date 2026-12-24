@@ -53,7 +53,7 @@ function transaksi(m,title,n,fields,receipt=false){
  const request=crypto.randomUUID();
  form(m,title,fields,async v=>{
  for(const [k,l,t] of fields){if(t==='number'&&v[k]!=null&&(!Number.isSafeInteger(v[k])||v[k]<=0))throw Error(l+' harus bilangan bulat positif.');}
- if(!await alfalahConfirm('Simpan transaksi ini? Periksa nominal dan pilihan terlebih dahulu.'))throw Error('Dibatalkan.');
+ if(!await alfalahConfirm(n==='serahkan_inventaris_kitab'?'Simpan penyerahan inventaris ini? Periksa kitab, kelas dan jumlah terlebih dahulu.':'Simpan transaksi ini? Periksa nominal dan pilihan terlebih dahulu.'))throw Error('Dibatalkan.');
  const id=await rpc(n,{...v,p_request_id:request});
  if(receipt){
  $('tools').replaceChildren();$('heading').textContent='Kwitansi pembayaran';
@@ -3098,6 +3098,7 @@ laporanInventaris4M = async function(m){
     ));
 
     const t = el('table');
+    t.classList.add('af-inventory-58');
     const head = t.createTHead().insertRow();
 
     [
@@ -3253,7 +3254,7 @@ show = async function(m){
         try{
 
           const kitab=(await read('kitab'))
-            .filter(r=>r.aktif);
+            .filter(r=>r.aktif && /^(tajwid|ghorib|doa[ -]doa)$/i.test(String(r.nama).trim()));
 
           transaksi(
             m,
@@ -3428,6 +3429,7 @@ function tabel4N(headers,rows){
   scroll.className='scroll4N';
 
   const t=el('table');
+  if(headers.includes('Stok Tersedia'))t.classList.add('af-stock-58');
   const head=t.createTHead().insertRow();
 
   headers.forEach(h=>
