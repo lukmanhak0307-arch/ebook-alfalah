@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05C.8</small>
+<small>Dk Bandung Ds Kendayakan · WS.05C.9</small>
 </div>
 </header>
 
@@ -1093,8 +1093,8 @@ console.error('Service Worker gagal:',error);
  #content .af-sales-53 :is(th,td){padding:5px 3px!important;font-size:inherit!important;line-height:1.25!important;overflow-wrap:normal;word-break:normal}
  #content .af-sales-53 :is(th,td):nth-child(1){width:26px!important}
  #content .af-sales-53 :is(th,td):nth-child(5){width:36px}
- body:has(.af-sales-53) #ws03nav:not([hidden]){position:static;transform:none;width:min(96%,600px);margin:8px auto 0}
- body:has(.af-sales-53) #app:not([hidden]){padding-bottom:12px!important}
+ 
+ 
 }
 </style>
 <style id="ws05c4-kas-kitab">
@@ -1136,8 +1136,8 @@ console.error('Service Worker gagal:',error);
  #content table.af-buku-55 :is(th,td):nth-child(6){width:10%}
  #content table.af-buku-55 :is(th,td):nth-child(7){width:10%}
  #content table.af-buku-55 :is(th,td):nth-child(8){width:9%}
- body:has(.af-buku-55) #ws03nav:not([hidden]){position:static;transform:none;width:min(96%,600px);margin:8px auto 0}
- body:has(.af-buku-55) #app:not([hidden]){padding-bottom:12px!important}
+ 
+ 
 }
 </style>
 <script>
@@ -1205,7 +1205,17 @@ console.error('Service Worker gagal:',error);
 #content .af-inventory-58 :is(th,td):nth-child(3),#content .af-inventory-58 :is(th,td):nth-child(6){width:7%;text-align:center}
 #content .af-inventory-58 :is(th,td):nth-child(5),#content .af-inventory-58 :is(th,td):nth-child(9){width:17%}
 }
-@media screen and (max-width:999px) and (orientation:landscape){body:has(.af-stock-58,.af-inventory-58) #ws03nav:not([hidden]){position:static;transform:none;width:min(96%,600px);margin:8px auto 0}body:has(.af-stock-58,.af-inventory-58) #app:not([hidden]){padding-bottom:12px!important}}
+@media screen and (max-width:999px) and (orientation:landscape){}
 @media print{#content :is(.af-stock-58,.af-inventory-58) :is(th,td):first-child{width:2.5em!important;text-align:center}}
+</style><style id="ws05c9-navigation">
+@media screen and (max-width:999px){
+ #ws03nav:not([hidden]){position:fixed;top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);margin:0;z-index:100}
+ #app:not([hidden]){padding-bottom:var(--af-nav-clearance,110px)!important}
+}
+@media screen and (max-width:999px) and (orientation:landscape) and (max-height:600px){
+ #ws03nav:not([hidden]){padding:3px;bottom:calc(4px + env(safe-area-inset-bottom,0px));border-radius:14px}
+ #ws03nav button{min-height:38px;gap:1px;padding:2px 0}
+ #ws03nav button svg,#ws03nav button:nth-child(3) svg{width:18px;height:18px}
+}
 </style></body>
 </html>
