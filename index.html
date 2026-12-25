@@ -533,7 +533,7 @@ main{max-width:1360px;padding:16px clamp(12px,2.2vw,26px);margin:auto}
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05C.9</small>
+<small>Dk Bandung Ds Kendayakan · WS.05C.10</small>
 </div>
 </header>
 
@@ -1217,5 +1217,37 @@ console.error('Service Worker gagal:',error);
  #ws03nav button{min-height:38px;gap:1px;padding:2px 0}
  #ws03nav button svg,#ws03nav button:nth-child(3) svg{width:18px;height:18px}
 }
-</style></body>
+</style><style id="ws05c10-dropdown">
+#af-picker-510{position:fixed;inset:0 0 auto;z-index:99;background:#102b2066;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;overscroll-behavior:contain}
+#af-picker-510[hidden]{display:none!important}
+#af-picker-510 .af-picker-box{display:flex;flex-direction:column;max-height:100%;width:min(480px,100%);background:#fffdf5;color:#17452e;border:1px solid #b8d2c2;border-radius:14px;box-shadow:0 8px 24px #0003;overflow:hidden}
+#af-picker-510 .af-picker-head{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;gap:8px;flex:none}
+#af-picker-510 .af-picker-list{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 8px 8px;touch-action:pan-y}
+#af-picker-510 button{font:inherit;color:#17452e;background:#eaf2e9;border:0;border-radius:8px;min-height:36px;padding:7px 12px;margin:0;cursor:pointer}
+#af-picker-510 .af-picker-list button{display:block;width:100%;text-align:left;margin:3px 0;white-space:normal;overflow-wrap:anywhere}
+#af-picker-510 button[aria-selected=true]{background:#087c3c;color:white}
+#af-picker-510 button:disabled{opacity:.45;cursor:default}
+@media print{#af-picker-510{display:none!important}}
+</style>
+<script id="ws05c10-picker-script">
+(()=>{
+ const mobile=matchMedia('(max-width:999px) and (pointer:coarse)');
+ const overlay=document.createElement('div');overlay.id='af-picker-510';overlay.hidden=true;
+ overlay.innerHTML='<section class="af-picker-box" role="dialog" aria-label="Pilihan Ebook Alfalah"><div class="af-picker-head"><strong>Pilih</strong><button type="button" class="af-picker-close">Tutup</button></div><div class="af-picker-list" role="listbox" aria-label="Daftar pilihan"></div></section>';
+ document.body.append(overlay);const list=overlay.querySelector('.af-picker-list');let source=null;
+ function fit(){if(!source)return;const nav=document.getElementById('ws03nav');const r=nav?.getBoundingClientRect();const visible=nav&&!nav.hidden&&r.height>0&&getComputedStyle(nav).display!=='none';const vh=window.visualViewport?.height||innerHeight;overlay.style.height=Math.max(0,Math.min(vh,visible?r.top-6:vh))+'px';}
+ function close(restore=true){const old=source;source=null;overlay.hidden=true;list.replaceChildren();if(restore&&old?.isConnected)old.focus({preventScroll:true});}
+ function eligible(s){return mobile.matches&&s instanceof HTMLSelectElement&&!s.disabled&&!s.multiple&&s.size<=1;}
+ function open(s){if(!eligible(s))return;source=s;list.replaceChildren();for(const [i,opt] of Array.from(s.options).entries()){if(opt.hidden||opt.parentElement?.hidden)continue;const b=document.createElement('button');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===s.selectedIndex));b.textContent=opt.label;b.disabled=opt.disabled||(opt.parentElement instanceof HTMLOptGroupElement&&opt.parentElement.disabled);b.addEventListener('click',()=>{if(source!==s||!s.isConnected||s.disabled){close(false);return;}const changed=s.selectedIndex!==i;s.selectedIndex=i;close();if(changed){s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));}});list.append(b);}overlay.hidden=false;fit();overlay.querySelector('.af-picker-close').focus({preventScroll:true});list.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});}
+ document.addEventListener('pointerdown',e=>{if(eligible(e.target)&&e.button===0&&e.pointerType!=='touch'){e.preventDefault();open(e.target);}else if(source&&!overlay.contains(e.target)){close(false);}},true);
+ document.addEventListener('touchstart',e=>{if(eligible(e.target)){e.preventDefault();open(e.target);}}, {capture:true,passive:false});
+ document.addEventListener('mousedown',e=>{if(eligible(e.target))e.preventDefault();},true);
+ document.addEventListener('click',e=>{if(eligible(e.target)){e.preventDefault();if(source!==e.target)open(e.target);}},true);
+ document.addEventListener('keydown',e=>{if(source&&e.key==='Escape'){e.preventDefault();close();}else if(eligible(e.target)&&['Enter',' ','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();open(e.target);}},true);
+ overlay.querySelector('.af-picker-close').addEventListener('click',()=>close());overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+ window.addEventListener('resize',()=>{if(!mobile.matches)close(false);else fit();});window.visualViewport?.addEventListener('resize',fit);window.addEventListener('scroll',fit,{passive:true});
+ new MutationObserver(()=>{if(source&&(!source.isConnected||source.disabled))close(false);}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+})();
+</script>
+</body>
 </html>
