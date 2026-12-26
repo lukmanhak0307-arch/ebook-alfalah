@@ -55,12 +55,14 @@ function transaksi(m,title,n,fields,receipt=false){
  for(const [k,l,t] of fields){if(t==='number'&&v[k]!=null&&(!Number.isSafeInteger(v[k])||v[k]<=0))throw Error(l+' harus bilangan bulat positif.');}
  if(!await alfalahConfirm(n==='serahkan_inventaris_kitab'?'Simpan penyerahan inventaris ini? Periksa kitab, kelas dan jumlah terlebih dahulu.':'Simpan transaksi ini? Periksa nominal dan pilihan terlebih dahulu.'))throw Error('Dibatalkan.');
  const id=await rpc(n,{...v,p_request_id:request});
- if(n==='bayar_kegiatan'&&receipt){
-   // WS.05C.11A: pembayaran sudah tersimpan; kegagalan cetak bukan kegagalan bayar.
+ if(receipt&&['bayar_kegiatan','bayar_syahriyah'].includes(n)){
+   // WS.05C.12A: kedua jenis pembayaran memakai renderer kuitansi resmi.
+   // Pembayaran telah tersimpan; kegagalan memuat kuitansi bukan kegagalan bayar.
    try{
-     const payment=await query(db.from('pembayaran_kegiatan').select('transaksi_id').eq('request_id',request).single());
+     const syah=n==='bayar_syahriyah';
+     const payment=await query(db.from(syah?'pembayaran_syahriyah':'pembayaran_kegiatan').select('transaksi_id').eq('request_id',request).single());
      const row=await query(db.from('transaksi_kas').select('*').eq('id',payment.transaksi_id).single());
-     await cetakKwitansi4H(m,row,true);
+     await cetakKwitansi4H(m,row,syah?'syahriyah':true);
      msg('Pembayaran berhasil disimpan.');
    }catch(e){
      $('heading').textContent='Pembayaran tersimpan';$('tools').replaceChildren();
@@ -1460,15 +1462,30 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   ];
 
   // WS.05C.11A: gunakan data kas resmi dan status tagihan terbaru.
-  const payment=await query(db.from('pembayaran_kegiatan').select('tagihan_id').eq('transaksi_id',r.id).maybeSingle());
-  if(wajibKegiatan&&!payment)throw Error('Relasi pembayaran kegiatan belum tersedia.');
+  const isSyah=wajibKegiatan==='syahriyah'||(wajibKegiatan!==true&&String(r.keterangan||'').trim().toLowerCase()==='pembayaran syahriyah');
+  const payment=await query(db.from(isSyah?'pembayaran_syahriyah':'pembayaran_kegiatan').select('tagihan_id').eq('transaksi_id',r.id).maybeSingle());
+  if((wajibKegiatan||isSyah)&&!payment)throw Error('Relasi pembayaran '+(isSyah?'Syahriyah':'kegiatan')+' belum tersedia.');
   if(payment){
-    const status=await query(db.from('status_tagihan_kegiatan').select('tagihan,dibayar,sisa_tagihan,status,nama_kegiatan').eq('tagihan_id',payment.tagihan_id).single());
+    let status,periode;
+    if(isSyah){
+      const tagihan=await query(db.from('tagihan_syahriyah').select('santri_id,bulan,tahun,nominal').eq('id',payment.tagihan_id).single());
+      if(String(tagihan.santri_id)!==String(r.santri_id))throw Error('Identitas santri pada tagihan tidak sesuai.');
+      const bulan=Number(tagihan.bulan),tahun=Number(tagihan.tahun);
+      if(!Number.isInteger(bulan)||bulan<1||bulan>12||!Number.isInteger(tahun)||tahun<1||tahun>9999)throw Error('Periode Syahriyah tidak valid.');
+      const rekap=await query(db.from('status_syahriyah').select('*').eq('santri_id',tagihan.santri_id).eq('bulan',tagihan.bulan).eq('tahun',tagihan.tahun).single());
+      const total=Number(tagihan.nominal),sisa=Number(rekap.sisa_tagihan),dibayar=total-sisa;
+      if(tagihan.nominal==null||rekap.sisa_tagihan==null||!Number.isSafeInteger(total)||total<=0||!Number.isSafeInteger(sisa)||sisa<0||sisa>total||(rekap.dibayar!=null&&Number(rekap.dibayar)!==dibayar))throw Error('Ringkasan tagihan Syahriyah belum sesuai. Muat ulang kuitansi.');
+      status={tagihan:total,dibayar,sisa_tagihan:sisa,status:sisa===0?'Lunas':dibayar>0?'Cicilan':'Belum Bayar',nama_kegiatan:'Syahriyah'};
+      periode=new Intl.DateTimeFormat('id-ID',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,bulan-1,1)))+' '+tahun;
+    }else{
+      status=await query(db.from('status_tagihan_kegiatan').select('tagihan,dibayar,sisa_tagihan,status,nama_kegiatan').eq('tagihan_id',payment.tagihan_id).single());
+    }
     if(!r.nomor_kwitansi)throw Error('Nomor kuitansi resmi belum tersedia.');
     const waktu=r.created_at?new Date(r.created_at):null;
     data.splice(2,0,['Waktu transaksi',waktu&&!Number.isNaN(waktu.getTime())?waktu.toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB':'Tidak tersedia']);
     data[data.length-2]=['Pembayaran',status.nama_kegiatan||r.keterangan||'-'];
     data[data.length-1]=['Jumlah diterima',rupiah(r.nominal)];
+    if(isSyah)data.splice(data.length-1,0,['Periode',periode]);
     data.push(['Total tagihan',rupiah(status.tagihan)],['Total dibayar',rupiah(status.dibayar)],['Sisa tagihan',rupiah(status.sisa_tagihan)],['Status tagihan',status.status||'-']);
   }
   data.forEach(([k,v])=>{
