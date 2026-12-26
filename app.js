@@ -55,6 +55,20 @@ function transaksi(m,title,n,fields,receipt=false){
  for(const [k,l,t] of fields){if(t==='number'&&v[k]!=null&&(!Number.isSafeInteger(v[k])||v[k]<=0))throw Error(l+' harus bilangan bulat positif.');}
  if(!await alfalahConfirm(n==='serahkan_inventaris_kitab'?'Simpan penyerahan inventaris ini? Periksa kitab, kelas dan jumlah terlebih dahulu.':'Simpan transaksi ini? Periksa nominal dan pilihan terlebih dahulu.'))throw Error('Dibatalkan.');
  const id=await rpc(n,{...v,p_request_id:request});
+ if(n==='bayar_kegiatan'&&receipt){
+   // WS.05C.11A: pembayaran sudah tersimpan; kegagalan cetak bukan kegagalan bayar.
+   try{
+     const payment=await query(db.from('pembayaran_kegiatan').select('transaksi_id').eq('request_id',request).single());
+     const row=await query(db.from('transaksi_kas').select('*').eq('id',payment.transaksi_id).single());
+     await cetakKwitansi4H(m,row,true);
+     msg('Pembayaran berhasil disimpan.');
+   }catch(e){
+     $('heading').textContent='Pembayaran tersimpan';$('tools').replaceChildren();
+     $('content').replaceChildren(el('p','Pembayaran berhasil disimpan, tetapi kuitansi belum dapat dimuat. Jangan bayar ulang.'),el('p',e.message));
+     btn('Cetak ulang kwitansi',()=>pilihKwitansi4H(m));btn('Kembali',()=>show(m));
+   }
+   return;
+ }
  if(receipt){
  $('tools').replaceChildren();$('heading').textContent='Kwitansi pembayaran';
  $('content').replaceChildren(el('p','Nomor transaksi: '+id),el('p','Tanggal: '+v.p_tanggal),el('p','Jenis: '+title),el('p','Jumlah diterima: '+rupiah(v.p_nominal)),el('p','Petugas: '+profile.nama_lengkap));
@@ -1415,7 +1429,7 @@ function tanggal4H(v){
   });
 }
 
-async function cetakKwitansi4H(m,r){
+async function cetakKwitansi4H(m,r,wajibKegiatan=false){
 
   $('heading').textContent='KWITANSI PEMBAYARAN';
   $('content').replaceChildren();
@@ -1445,6 +1459,18 @@ async function cetakKwitansi4H(m,r){
     ['Jumlah',rupiah(r.nominal)]
   ];
 
+  // WS.05C.11A: gunakan data kas resmi dan status tagihan terbaru.
+  const payment=await query(db.from('pembayaran_kegiatan').select('tagihan_id').eq('transaksi_id',r.id).maybeSingle());
+  if(wajibKegiatan&&!payment)throw Error('Relasi pembayaran kegiatan belum tersedia.');
+  if(payment){
+    const status=await query(db.from('status_tagihan_kegiatan').select('tagihan,dibayar,sisa_tagihan,status,nama_kegiatan').eq('tagihan_id',payment.tagihan_id).single());
+    if(!r.nomor_kwitansi)throw Error('Nomor kuitansi resmi belum tersedia.');
+    const waktu=r.created_at?new Date(r.created_at):null;
+    data.splice(2,0,['Waktu transaksi',waktu&&!Number.isNaN(waktu.getTime())?waktu.toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB':'Tidak tersedia']);
+    data[data.length-2]=['Pembayaran',status.nama_kegiatan||r.keterangan||'-'];
+    data[data.length-1]=['Jumlah diterima',rupiah(r.nominal)];
+    data.push(['Total tagihan',rupiah(status.tagihan)],['Total dibayar',rupiah(status.dibayar)],['Sisa tagihan',rupiah(status.sisa_tagihan)],['Status tagihan',status.status||'-']);
+  }
   data.forEach(([k,v])=>{
     const baris=el('div');
     baris.className='baris4H';
@@ -1472,6 +1498,7 @@ async function cetakKwitansi4H(m,r){
       ||'Nama belum tersedia')
   );
 
+  if(payment)isi.append(el('small','Total dibayar, sisa dan status menunjukkan kondisi tagihan saat kuitansi dibuka.'));
   isi.append(petugas);
   const audit=await query(db.from('riwayat_koreksi_keuangan').select('created_at').eq('transaksi_id',r.id).limit(1));
   if(audit.length)isi.prepend(el('strong','KUITANSI HASIL KOREKSI — menggantikan cetakan sebelumnya'));
