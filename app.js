@@ -96,7 +96,7 @@ show=async function(m){
  btn('Bayar kegiatan',async()=>{const p=(await read('status_tagihan_kegiatan')).filter(r=>Number(r.sisa_tagihan)>0).map(r=>[String(r.tagihan_id),r.nama_santri+' | '+r.nama_kegiatan+' | Sisa '+rupiah(r.sisa_tagihan)]);if(!p.length)throw Error('Tidak ada tagihan belum lunas.');transaksi(m,'Pembayaran kegiatan','bayar_kegiatan',[['p_tagihan_id','Tagihan',p],uang(),tanggal()],true)});
  }
  if(s==='transaksi_kas'&&operasional){btn('Catat pemasukan / pengeluaran',async()=>transaksi(m,'Transaksi kas','catat_transaksi_kas',[tanggal(),['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(r=>Number(r.id)!==1),r=>r.jenis+' | '+r.nama)],['p_keterangan','Keterangan','textarea'],uang()]));
- btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:x.nomor_kwitansi||x.id,Tanggal:tanggal4b(x.tanggal),Jenis:x.jenis,Keterangan:x.keterangan,Nominal:rupiah(x.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});}
+ btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');if(x.jenis==='pengeluaran')return cetakBuktiKeluarWS(await query(db.from('transaksi_kas').select('*').eq('id',x.id).single()),m);$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:x.nomor_kwitansi||x.id,Tanggal:tanggal4b(x.tanggal),Jenis:x.jenis,Keterangan:x.keterangan,Nominal:rupiah(x.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});btn('Cetak Bukti Keluar',()=>pilihBuktiKeluarWS(m));}
  if(s==='ringkasan_kas'&&operasional)btn('Laporan kas bulanan',async()=>{const r=await read('laporan_kas_bulanan');$('heading').textContent='Laporan Kas Bulanan';table(r);alfalahMonthFilter(r)});
  if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',opts((await read('kitab')).filter(r=>r.aktif),r=>r.nama+' | Modal '+rupiah(r.harga_beli))],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
  if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
@@ -1431,7 +1431,48 @@ function tanggal4H(v){
   });
 }
 
+/* WS.05C.12A.3S — Bukti Keluar, memakai kop dan CSS cetak yang sudah ada. */
+async function cetakBuktiKeluarWS(r,m){
+  const actor=profile;
+  if(!actor?.disetujui||actor.keuangan!==true)throw Error('Akses ditolak.');
+  if(r?.jenis!=='pengeluaran'||!/^BK[0-9]{4,}$/.test(String(r.nomor_kwitansi||'')))throw Error('Nomor Bukti Keluar resmi belum tersedia atau tidak sesuai.');
+  if(!r.created_at||Number.isNaN(new Date(r.created_at).getTime()))throw Error('Waktu transaksi belum tersedia.');
+  if(!Number.isSafeInteger(Number(r.nominal))||Number(r.nominal)<=0)throw Error('Nominal pengeluaran tidak valid.');
+  const [kategori,audit]=await Promise.all([
+    query(db.from('kategori_kas').select('nama,jenis').eq('id',r.kategori_id).single()),
+    query(db.from('riwayat_koreksi_keuangan').select('created_at').eq('transaksi_id',r.id).limit(1))
+  ]);
+  if(profile!==actor||!profile?.disetujui||profile.keuangan!==true)throw Error('Akses ditolak.');
+  if(!kategori?.nama||kategori.jenis!=='pengeluaran')throw Error('Kategori pengeluaran tidak sesuai.');
+  const waktu=new Date(r.created_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB';
+  const isi=el('div');isi.className='kwitansi4H';
+  if(audit.length)isi.append(el('strong','BUKTI KELUAR HASIL KOREKSI — menggantikan cetakan sebelumnya'));
+  for(const [label,value] of [
+    ['Nomor bukti',r.nomor_kwitansi],['Tanggal',tanggal4H(r.tanggal)],['Waktu transaksi',waktu],
+    ['Kategori',kategori.nama],['Keterangan',r.keterangan||'-'],['Jumlah pengeluaran',rupiah(r.nominal)]
+  ]){
+    const baris=el('div');baris.className='baris4H';baris.append(el('span',label),el('strong',': '+value));isi.append(baris);
+  }
+  const petugas=el('div');petugas.className='ttd4H';const ruang=el('div');ruang.style.height='70px';
+  petugas.append(el('div','Petugas Pengeluaran'),ruang,el('strong',namaPetugas4F[r.petugas_id]||(String(actor.id)===String(r.petugas_id)?actor.nama_lengkap:null)||'Nama belum tersedia'));
+  isi.append(petugas);
+  $('heading').textContent='BUKTI KELUAR';$('tools').replaceChildren();$('content').replaceChildren(isi);
+  btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));
+}
+async function pilihBuktiKeluarWS(m){
+  if(!profile?.disetujui||profile.keuangan!==true)throw Error('Akses ditolak.');
+  const rows=await query(db.from('transaksi_kas').select('id,nomor_kwitansi,tanggal,keterangan,nominal').eq('jenis','pengeluaran').not('nomor_kwitansi','is',null).order('id',{ascending:false}).limit(1000));
+  if(!rows.length)throw Error('Belum ada Bukti Keluar.');
+  form(m,'Pilih Bukti Keluar',[['id','Nomor bukti',opts(rows,r=>r.nomor_kwitansi+' | '+tanggal4H(r.tanggal)+' | '+r.keterangan+' | '+rupiah(r.nominal))]],async v=>{
+    const r=await query(db.from('transaksi_kas').select('*').eq('id',v.id).single());await cetakBuktiKeluarWS(r,m);
+  },true);
+}
+
 async function cetakKwitansi4H(m,r,wajibKegiatan=false){
+  if(r?.jenis==='pengeluaran'){
+    if(wajibKegiatan)throw Error('Jenis transaksi pembayaran tidak sesuai.');
+    return cetakBuktiKeluarWS(r,m);
+  }
 
   $('heading').textContent='KWITANSI PEMBAYARAN';
   $('content').replaceChildren();
@@ -1532,6 +1573,7 @@ async function pilihKwitansi4H(m){
   const data=await query(
     db.from('transaksi_kas')
     .select('*')
+    .eq('jenis','pemasukan')
     .not('nomor_kwitansi','is',null)
     .order('nomor_kwitansi',{
       ascending:false
