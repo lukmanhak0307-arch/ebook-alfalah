@@ -1572,12 +1572,13 @@ function petugasBuktiWS12C13(r,actor,label){
 function aktorBuktiWS12C13(actor){
   return !!actor&&profile===actor&&actor.disetujui===true&&actor.keuangan===true;
 }
-function tampilBuktiWS12C13(isi,actor,m,judul){
+function tampilBuktiWS12C13(isi,actor,m,judul,r){
+  isi.ws14hMeta=ws14hMeta(judul==='BUKTI KELUAR'?'BUKTI_KELUAR':'KUITANSI',r,['id','nomor_kwitansi','jenis','nominal','tanggal','kategori_id','keterangan','petugas_id']);
   if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   $('heading').textContent=judul;$('tools').replaceChildren();$('content').replaceChildren(isi);
   btn('Cetak / Simpan PDF',()=>{
     if(!aktorBuktiWS12C13(actor)||!isi.isConnected||$('heading').textContent!==judul)throw Error('Bukti sudah tidak aktif. Buka kembali transaksi.');
-    window.print();
+    return window.print();
   });
   btn('Kembali',()=>show(m));
 }
@@ -1607,7 +1608,7 @@ async function cetakBuktiKeluarWS(r,m){
     isi.append(barisBuktiWS12C13(label,value));
   }
   isi.append(petugasBuktiWS12C13(r,actor,'Petugas Pengeluaran'));
-  tampilBuktiWS12C13(isi,actor,m,'BUKTI KELUAR');
+  tampilBuktiWS12C13(isi,actor,m,'BUKTI KELUAR',r);
 }
 async function pilihBuktiKeluarWS(m){
   if(!profile?.disetujui||profile.keuangan!==true)throw Error('Akses ditolak.');
@@ -1712,7 +1713,7 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(audit.length)isi.prepend(el('strong','KUITANSI HASIL KOREKSI — menggantikan cetakan sebelumnya'));
   isi.append(petugasBuktiWS12C13(r,actor,'Petugas Penerima'));
-  tampilBuktiWS12C13(isi,actor,m,'KWITANSI PEMBAYARAN');
+  tampilBuktiWS12C13(isi,actor,m,'KWITANSI PEMBAYARAN',r);
 }
 
 // WS.05C.12C.10: pilihan cetak ulang mengikuti relasi pembayaran, bukan nama kategori.
@@ -2565,11 +2566,12 @@ async function rapor4K(m) {
     form(m, 'Pilih Rapor Santri', [
         ['id', 'Nama santri dan semester', pilihan]
     ], async v => {
-        tampilRapor4K(m, grup.get(String(v.id)));
+        const tpq=await pengaturan4E().catch(()=>({}));
+        tampilRapor4K(m, grup.get(String(v.id)),tpq.nama_kepala_tpq);
     }, true);
 }
 
-function tampilRapor4K(m, rows) {
+function tampilRapor4K(m, rows, kepala) {
     if (!rows || !rows.length) return;
 
     const r = rows[0];
@@ -2578,6 +2580,7 @@ function tampilRapor4K(m, rows) {
 
     const root = el('div');
     root.className = 'rapor4k';
+    root.ws14hMeta={jenis:'RAPOR',id:String(r.riwayat_kelas_id),allow:r.status_rapor==='Terbit',snapshot:ws14hRaporSnapshot(rows)};
     $('content').appendChild(root);
 
     const judul = el('h2', 'LAPORAN HASIL BELAJAR SANTRI');
@@ -2693,7 +2696,7 @@ function tampilRapor4K(m, rows) {
     [
         ['Orang Tua / Wali Santri', '(........................)'],
         ['Wali Kelas', r.wali_kelas || '(........................)'],
-        ['Mengetahui, Kepala TPQ', 'Ustad Uji Coba']
+        ['Mengetahui, Kepala TPQ', kepala || '(........................)']
     ].forEach(([jabatan, nama]) => {
         const d = el('div');
         d.appendChild(el('div', jabatan));
@@ -3243,10 +3246,10 @@ async function laporanInventaris4M(m) {
 
   filter.onchange = tampilkan;
 
-  btn("Cetak / Simpan PDF", () => {
+  btn("Cetak / Simpan PDF", async () => {
     area.classList.add("cetakInventaris4M");
     try {
-      window.print();
+      await window.print();
     } finally {
       area.classList.remove("cetakInventaris4M");
     }
@@ -3483,9 +3486,7 @@ laporanInventaris4M = async function(m){
 
   filter.onchange = tampilkan;
 
-  btn('Cetak / Simpan PDF',()=>{
-    window.print();
-  });
+  btn('Cetak / Simpan PDF',()=>window.print());
 
   btn('Kembali',()=>show(m));
 
@@ -4762,7 +4763,7 @@ function isiSurat6c4(text){
  }return body;
 }
 /* Paket 6C.3: keluaran A4, raster 300 dpi, tanpa screenshot layar. */
-async function halamanSurat6c3(paper){
+async function halamanSurat6c3(paper,mode='manual',approval=null){
  const W=2480,H=3508,S=300/96,M=180,R=W-M;let pages=[],c,ctx,y;
  function baru(){c=document.createElement('canvas');c.width=W;c.height=H;ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#111';y=M;pages.push(c);}
  function font(size,bold=false,family='Georgia, serif'){ctx.font=(bold?'bold ':'')+Math.round(size*S)+'px '+family;}
@@ -4792,17 +4793,33 @@ async function halamanSurat6c3(paper){
   const fy=y;for(const r of fees)drawRow(r,feeRight,feeValue);
   const fw=354,fh=472,fx=R-fw;const im=body.querySelector('.foto6h img');ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(fx,fy,fw,fh);if(im){await im.decode();ctx.drawImage(im,fx,fy,fw,fh);}else txt('Foto 3 × 4',fx+fw/2,fy+fh/2-20,false,'center');
   y=Math.max(y,fy+fh)+25;
-  const signs=body.querySelectorAll('.signs6h1 > div');for(let i=0;i<2;i++){const x=M+(R-M)*(i?0.76:0.24);txt(signs[i].children[0].textContent,x,y,true,'center');txt(signs[i].children[1].textContent,x,y+145,false,'center');}y+=205;
+  const signs=body.querySelectorAll('.signs6h1 > div');if(mode!=='kosong'){for(let i=0;i<2;i++){const x=M+(R-M)*(i?0.76:0.24);txt(signs[i].children[0].textContent,x,y,true,'center');txt(signs[i].children[1].textContent,x,y+145,false,'center');}y+=205;}
   font(size,false,family);for(const l of lines(notes,R-M)){txt(l,M,y);y+=lh;}txt(body.querySelector('.start6h1').textContent,M,y);ctx.restore();return pages;
  }
- for(const n of paper.children){if(n===header)continue;if(n.matches('.foto6h')){if(y+500>H-M)baru();const im=n.querySelector('img');const fw=354,fh=472,x=R-fw;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(x,y,fw,fh);if(im){await im.decode();ctx.drawImage(im,x,y,fw,fh);}else{font(14);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Foto 3 × 4',x+fw/2,y+fh/2);}y+=fh+25;continue;}if(n.matches('.batal6l4')){block(n.textContent,{bold:true,align:'center',color:'#a00000',size:22});continue;}if(n.matches('.judul6h')){block(n.textContent,{bold:true,align:'center',size:18,gap:8});continue;}if(n.matches('.meta6c5')){aligned(n,false);y+=12*S;}else if(n.matches('.sign6c')){const a=[...n.children].map(x=>x.textContent);if(y+420>H-M)baru();block(a[0],{align:'center',left:W/2,gap:0});block(a[1],{align:'center',left:W/2,gap:55});block(a[2],{align:'center',left:W/2,bold:true});}else if(n.matches('.isi6c')){for(const part of n.children){if(part.matches('.rincian6c4'))aligned(part,true);else block(part.textContent,{gap:0,align:'justify'});}y+=22*S;}else block(n.textContent,{gap:12});}
+ for(const n of paper.children){if(n===header)continue;if(n.matches('.foto6h')){if(y+500>H-M)baru();const im=n.querySelector('img');const fw=354,fh=472,x=R-fw;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(x,y,fw,fh);if(im){await im.decode();ctx.drawImage(im,x,y,fw,fh);}else{font(14);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Foto 3 × 4',x+fw/2,y+fh/2);}y+=fh+25;continue;}if(n.matches('.batal6l4')){block(n.textContent,{bold:true,align:'center',color:'#a00000',size:22});continue;}if(n.matches('.judul6h')){block(n.textContent,{bold:true,align:'center',size:18,gap:8});continue;}if(n.matches('.meta6c5')){aligned(n,false);y+=12*S;}else if(n.matches('.sign6c')){if(mode==='kosong')continue;if(mode==='elektronik'){if(!approval)throw Error('QR belum disetujui.');if(y+670>H-M)baru();const qr=ws14hQR(approval.token),size=380;ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,R-size,y,size,size);ctx.imageSmoothingEnabled=true;const x=R-size-35;block('Disetujui secara elektronik (internal)',{size:14,bold:true,left:W/2,right:x,align:'right',gap:0});block(approval.nama,{size:14,bold:true,left:W/2,right:x,align:'right',gap:0});block(ws14hDate(approval.waktu),{size:12,left:W/2,right:x,align:'right',gap:0});block('Kode: '+approval.token.slice(-8).toUpperCase(),{size:11,left:W/2,right:x,align:'right',gap:0});block('Pindai QR untuk memeriksa registrasi. Bukan TTE tersertifikasi.',{size:11,left:W/2,right:x,align:'right',gap:0});y+=size;continue;}const a=[...n.children].map(x=>x.textContent);if(y+420>H-M)baru();block(a[0],{align:'center',left:W/2,gap:0});block(a[1],{align:'center',left:W/2,gap:55});block(a[2],{align:'center',left:W/2,bold:true});}else if(n.matches('.isi6c')){for(const part of n.children){if(part.matches('.rincian6c4'))aligned(part,true);else block(part.textContent,{gap:0,align:'justify'});}y+=22*S;}else block(n.textContent,{gap:12});}
  if(paper.querySelector('.batal6l4'))for(const page of pages){const c=page.getContext('2d');c.save();c.fillStyle='#a00000';c.font='bold 44px Arial';c.textAlign='center';c.textBaseline='bottom';c.fillText('DIBATALKAN',W/2,H-55);c.restore();}
  return pages;
 }
 function blobJpg6c3(c){return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Gagal membuat JPG')),'image/jpeg',0.94));}
 function unduh6c3(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 async function pdfSurat6c3(pages){const enc=new TextEncoder(),chunks=[],offset=[0];let pos=0;function add(x){const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);pos+=b.length;}function obj(id,body){offset[id]=pos;add(id+' 0 obj\n');add(body);add('\nendobj\n');}add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');for(let i=0;i<pages.length;i++){const id=3+i*3,b=new Uint8Array(await (await blobJpg6c3(pages[i])).arrayBuffer());obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');offset[id+1]=pos;add((id+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width 2480 /Height 3508 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+b.length+' >>\nstream\n');add(b);add('\nendstream\nendobj\n');const stream='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n';obj(id+2,'<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');}const start=pos;add('xref\n0 '+offset.length+'\n0000000000 65535 f \n');for(let i=1;i<offset.length;i++)add(String(offset[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size '+offset.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');return new Blob(chunks,{type:'application/pdf'});}
-function keluaranSurat6c3(paper,r){const name=(r.prefix||'Surat')+'-'+String(r.nomor_surat).replace(/[^a-z0-9-]/gi,'-');btn('Cetak kertas',async()=>{const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{w.document.write('<!doctype html><html><head><title>Cetak Surat</title><style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:297mm;break-after:page}img:last-child{break-after:auto}@media screen{img{max-width:100%;height:auto}}</style></head><body></body></html>');w.document.close();const pages=await halamanSurat6c3(paper);for(const c of pages){const im=w.document.createElement('img');im.src=c.toDataURL('image/jpeg',0.94);w.document.body.append(im);await im.decode();}w.focus();w.print();}catch(e){w.close();throw e;}});btn('Simpan PDF',async()=>{unduh6c3(await pdfSurat6c3(await halamanSurat6c3(paper)),name+'.pdf');});btn('Unduh JPG',async()=>{const pages=await halamanSurat6c3(paper);if(pages.length===1){unduh6c3(await blobJpg6c3(pages[0]),name+'.jpg');return;}const area=el('div');area.append(el('p','Surat terdiri dari '+pages.length+' halaman. Unduh setiap halaman:'));for(let i=0;i<pages.length;i++){const b=await blobJpg6c3(pages[i]);btn('JPG halaman '+(i+1),()=>unduh6c3(b,name+'-'+(i+1)+'.jpg'),area);} $('content').prepend(area);});}
+function keluaranSurat6c3(paper,r){
+ const name=(r.prefix||'Surat')+'-'+String(r.nomor_surat).replace(/[^a-z0-9-]/gi,'-');
+ const meta=(!paper.classList.contains('form6h1')&&r.id&&r.nomor_surat&&['diterbitkan','diarsipkan'].includes(r.status))
+ ?ws14hMeta('SURAT',r,['id','nomor_surat','status','isi_surat','tanggal_surat','perihal','tujuan','alamat_tujuan','nama_penandatangan','jabatan_penandatangan']):{allow:false};
+ const owner=profile;
+ async function choose(){const mode=await ws14hChoose(document,meta);if(mode&&(profile!==owner||!paper.isConnected))throw Error('Dokumen berubah. Buka kembali.');return mode;}
+ async function pages(mode){const a=mode==='elektronik'?await ws14hIssue(meta,paper,owner):null;return halamanSurat6c3(paper,mode,a);}
+ btn('Cetak kertas',async()=>{
+  const mode=await choose();if(!mode)return;
+  const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');
+  try{w.document.write('<!doctype html><html><head><title>Cetak Surat</title><style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:297mm;break-after:page}img:last-child{break-after:auto}@media screen{img{max-width:100%;height:auto}}</style></head><body></body></html>');w.document.close();
+   for(const c of await pages(mode)){const im=w.document.createElement('img');im.src=c.toDataURL('image/jpeg',0.94);w.document.body.append(im);await im.decode();}w.focus();w.print();
+  }catch(e){w.close();throw e;}
+ });
+ btn('Simpan PDF',async()=>{const mode=await choose();if(mode)unduh6c3(await pdfSurat6c3(await pages(mode)),name+'.pdf');});
+ btn('Unduh JPG',async()=>{const mode=await choose();if(!mode)return;const a=await pages(mode);if(a.length===1){unduh6c3(await blobJpg6c3(a[0]),name+'.jpg');return;}const area=el('div');area.append(el('p','Surat terdiri dari '+a.length+' halaman. Unduh setiap halaman:'));for(let i=0;i<a.length;i++){const b=await blobJpg6c3(a[i]);btn('JPG halaman '+(i+1),()=>unduh6c3(b,name+'-'+(i+1)+'.jpg'),area);} $('content').prepend(area);});
+}
 
 window.keluaranDokumen6h=keluaranSurat6c3;
 async function preview(r){const [p,s]=await Promise.all([get('pengaturan_tpq',1),get('pengaturan_surat',1)]);page('Pratinjau Surat');const kop=r.identitas_kop||p;const area=$('content');const paper=el('article');paper.className='surat6c';const header=el('div');header.className='kop6c';header.append(...window.isiKopAlfalah(kop));const meta=el('div');meta.className='meta6c5';for(const [label,value] of [['Nomor',r.nomor_surat||'Belum diterbitkan'],['Lampiran',r.lampiran||'-'],['Perihal',r.perihal]]){const row=el('div');row.className='baris6c4';row.append(el('span',label),el('span',':'),el('span',value));meta.append(row);}paper.append(header);if(r.status==='dibatalkan'){const mark=el('div','DIBATALKAN');mark.className='batal6l4';paper.append(mark,el('p','Alasan pembatalan: '+(r.alasan_pembatalan||'—')));}paper.append(meta);if(r.tujuan)paper.append(el('p','Kepada Yth. '+r.tujuan));if(r.alamat_tujuan)paper.append(el('p',r.alamat_tujuan));paper.append(isiSurat6c4(r.isi_surat));const sign=el('div');sign.className='sign6c';sign.append(el('div',(r.tempat_terbit||s.tempat_terbit||'')+', '+tanggal4b(r.tanggal_surat)),el('div',r.jabatan_penandatangan||s.jabatan_penandatangan||'Kepala TPQ'),el('div',r.nama_penandatangan||s.nama_penandatangan||p.nama_kepala_tpq||'........................'));paper.append(sign);area.append(paper);if(r.status==='draft'){btn('Edit draf',()=>draft(r));btn('Terbitkan surat',async()=>{if(/\[[^\]\n]+\]/.test(r.isi_surat||'')){msg('Lengkapi bagian dalam tanda kurung siku sebelum menerbitkan surat.');return;}if(!confirm('Terbitkan surat dan ambil nomor resmi? Surat tidak dapat diedit setelah terbit.'))return;await rpc('terbitkan_surat',{p_surat_id:r.id});await preview(await get('surat_keluar',r.id));});}else if(r.status==='diterbitkan'){btn('Arsipkan surat',async()=>{if(!confirm('Arsipkan surat ini?'))return;await rpc('arsipkan_surat_6c',{p_id:r.id});await open('Arsip Surat');});}if(['diterbitkan','diarsipkan'].includes(r.status)&&r.nomor_surat)btn('Batalkan surat',async()=>{const alasan=prompt('Alasan pembatalan surat (wajib):');if(alasan===null)return;if(!alasan.trim())throw Error('Alasan wajib diisi.');if(!confirm('Batalkan surat secara permanen? Nomor surat tetap tersimpan.'))return;await rpc('batalkan_surat_6l4',{p_id:r.id,p_alasan:alasan.trim()});await preview(await get('surat_keluar',r.id));});if(['diterbitkan','diarsipkan','dibatalkan'].includes(r.status)&&r.nomor_surat)keluaranSurat6c3(paper,r);back('Surat Keluar');}
@@ -5062,7 +5079,7 @@ async function cetakBiodata6H5(r,foto){
  const rows=[['Nomor Induk Santri',r.nis],['NIK',r.nik],['Nama lengkap',r.nama_lengkap],['Jenis kelamin',r.jenis_kelamin],['Tempat / tanggal lahir',gabung(r.tempat_lahir,r.tanggal_lahir?tanggal4b(r.tanggal_lahir):'')],['Alamat santri',alamat()],['Anak ke',r.anak_ke],['Status dalam keluarga',r.status_dalam_keluarga],['Kelas saat masuk',r.kelas_saat_masuk],['Tanggal masuk TPQ',tanggal4b(r.tanggal_masuk)],['Tahun masuk',r.tahun_masuk],['Asal TPQ',r.asal_tpq],['Nama ayah',r.nama_ayah],['Nama ibu',r.nama_ibu],['Alamat orang tua',alamat('_orang_tua')],['Pekerjaan ayah',r.pekerjaan_ayah],['Pekerjaan ibu',r.pekerjaan_ibu],['Nama wali',r.nama_wali],['Alamat wali',alamat('_wali')],['Pekerjaan wali',r.pekerjaan_wali],['Nomor HP wali',r.no_hp_wali],['Status santri',r.status]];
  function row(pair,i){const a=d.createElement('div');a.className='baris';for(const v of [(i+1)+'. '+pair[0],':',pair[1]??'-']){const b=d.createElement('span');b.textContent=String(v).trim()||'-';a.append(b);}return a;}
  rows.slice(0,17).forEach((v,i)=>d.body.append(row(v,i)));const bottom=d.createElement('div');bottom.className='bawah';const left=d.createElement('div');rows.slice(17).forEach((v,i)=>left.append(row(v,i+17)));const box=d.createElement('div');box.className='foto';if(foto){const im=d.createElement('img');im.src=foto;im.alt='Foto santri';box.append(im);}else box.textContent='Foto 3 × 4';bottom.append(left,box);d.body.append(bottom);
- await Promise.all(Array.from(d.images).map(im=>im.decode().catch(()=>{})));w.focus();w.print();
+ await Promise.all(Array.from(d.images).map(im=>im.decode().catch(()=>{})));const sign=ws14hManualFooter(d,d.body);await ws14hPrint(d,d.body,{allow:false},()=>{w.focus();w.print();},[sign]);
  }catch(e){w.close();msg(e.message);}
 }
 
@@ -5089,7 +5106,7 @@ async function cetakBiodata6H5(r,foto){
   cols.forEach(([,n])=>head.append(el('th',n)));report.append(summary,t);area.replaceChildren(filters,report);
   function render(){const q=search.value.trim().toLowerCase();const selected=rows.filter(r=>(!year.value||byId.get(String(r.pendaftaran_id))===year.value)&&(!reg.value||r.status_pendaftaran===reg.value)&&(!pay.value||r.status_pembayaran===pay.value)&&(!q||[r.nama_lengkap,r.nomor_pendaftaran].some(v=>String(v||'').toLowerCase().includes(q))));body.replaceChildren();for(const r of selected){const tr=body.insertRow();for(const [k] of cols){const v=r[k];tr.append(el('td',v==null?'—':['total_biaya','total_dibayar','sisa_tagihan'].includes(k)?rupiah(v):labels[v]||String(v)));}}const sum=k=>rupiah(selected.reduce((a,r)=>a+Number(r[k]||0),0));summary.textContent=selected.length+' pendaftar | Total biaya: '+sum('total_biaya')+' | Dibayar: '+sum('total_dibayar')+' | Sisa: '+sum('sisa_tagihan')+(rows.length>=1000?' | Batas 1.000 data tercapai; rekap mungkin belum lengkap.':'');}
   filters.oninput=render;filters.onchange=render;render();
-  btn('Cetak / Simpan PDF',async()=>{if(!allowed()||profile!==owner)return;const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{const p=await pengaturan4E();if(!allowed()||profile!==owner){w.close();return;}const d=w.document;d.open();d.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Pendaftaran</title><style>@page{size:A4 landscape;margin:12mm}body{font:11pt Arial;color:#111}header{display:flex;align-items:center;justify-content:space-between;text-align:right;border-bottom:4px double #075525;padding-bottom:8px}header img{width:75px;height:75px;object-fit:contain}h2{text-align:center}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:6px;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}</style></head><body></body></html>');d.close();const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);const heading=d.createElement('h2');heading.textContent='REKAP PENDAFTARAN SANTRI BARU';d.body.append(heading);const info=d.createElement('p');info.textContent='Tahun ajaran: '+year.selectedOptions[0].text+' | Pendaftaran: '+reg.selectedOptions[0].text+' | Pembayaran: '+pay.selectedOptions[0].text+' | '+tanggal4b(today());d.body.append(info,d.importNode(report,true));await Promise.all(Array.from(d.images).map(i=>i.decode().catch(()=>{})));w.focus();w.print();}catch(e){w.close();throw e;}});
+  btn('Cetak / Simpan PDF',async()=>{if(!allowed()||profile!==owner)return;const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{const p=await pengaturan4E();if(!allowed()||profile!==owner){w.close();return;}const d=w.document;d.open();d.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Pendaftaran</title><style>@page{size:A4 landscape;margin:12mm}body{font:11pt Arial;color:#111}header{display:flex;align-items:center;justify-content:space-between;text-align:right;border-bottom:4px double #075525;padding-bottom:8px}header img{width:75px;height:75px;object-fit:contain}h2{text-align:center}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:6px;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}</style></head><body></body></html>');d.close();const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);const heading=d.createElement('h2');heading.textContent='REKAP PENDAFTARAN SANTRI BARU';d.body.append(heading);const info=d.createElement('p');info.textContent='Tahun ajaran: '+year.selectedOptions[0].text+' | Pendaftaran: '+reg.selectedOptions[0].text+' | Pembayaran: '+pay.selectedOptions[0].text+' | '+tanggal4b(today());d.body.append(info,d.importNode(report,true));await Promise.all(Array.from(d.images).map(i=>i.decode().catch(()=>{})));const sign=ws14hManualFooter(d,d.body);await ws14hPrint(d,d.body,{jenis:'REKAP_PSB'},()=>{w.focus();w.print();},[sign]);}catch(e){w.close();throw e;}});
  }
  $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(b?.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>open()).catch(e=>msg(e.message));},true);
  document.head.append(el('style','.final-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px}.final-filter input,.final-filter select{width:100%;min-width:0;box-sizing:border-box} @media print{.final-filter{display:none!important}}'));
@@ -5326,7 +5343,7 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
    mode.onchange=()=>{sync(true);load();};period.onchange=month.onchange=()=>{sync(false);load();};sync(true);
   }
   const result=el('div');area.append(result);let seq=0,ready=false;
-  const print=btn('Cetak / Simpan PDF',async()=>{if(!ready||!valid())return;const snapshot=result.cloneNode(true),student=students.find(r=>String(wali?r.santri_id:r.id)===sel.value);const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{const [p,classes]=await Promise.all([pengaturan4E(),rpc('daftar_wali_kelas_4f').catch(()=>[])]);if(!valid()){w.close();return;}const d=w.document;d.open();d.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:A4 portrait;margin:14mm}body{font:11pt Arial,sans-serif;color:#172c23;margin:0}header{display:flex;align-items:center;gap:12px;border-bottom:4px double #075b38;padding-bottom:8px;text-align:center}header img{width:65px;height:65px;object-fit:contain}header div{flex:1}h1{text-align:center;font-size:15pt}h2{font-size:19pt}h3{font-size:12pt}p{margin:8px 0}svg{display:block;width:100%;max-height:105mm}table{width:100%;border-collapse:collapse}td,th{border:1px solid #888;padding:5px}footer{display:grid;grid-template-columns:1fr 1fr;text-align:center;line-height:1;gap:0 12px;margin-top:20px;break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style></head><body></body></html>`);d.close();const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);const heading=d.createElement('h1');heading.textContent=title.toUpperCase();d.body.append(heading,d.importNode(snapshot,true));const f=d.createElement('footer');for(const text of ['Wali Kelas','Kendayakan, '+tanggal4b(today()),'','Mengetahui,','','Kepala TPQ MNU Alfalah']){const n=d.createElement('div');n.textContent=text||' ';f.append(n);}for(let i=0;i<2;i++){const n=d.createElement('div');n.style.height='65px';f.append(n);}for(const text of [classes.find(r=>String(r.kelas_id)===String(student?.kelas_id))?.nama_wali_kelas||'........................',p.nama_kepala_tpq||'........................']){const n=d.createElement('strong');n.textContent=text;f.append(n);}d.body.append(f);await Promise.all(Array.from(d.images).map(i=>i.decode().catch(()=>{})));w.focus();w.print();}catch(e){w.close();throw e;}});print.disabled=true;
+  const print=btn('Cetak / Simpan PDF',async()=>{if(!ready||!valid())return;const snapshot=result.cloneNode(true),student=students.find(r=>String(wali?r.santri_id:r.id)===sel.value);const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{const [p,classes]=await Promise.all([pengaturan4E(),rpc('daftar_wali_kelas_4f').catch(()=>[])]);if(!valid()){w.close();return;}const d=w.document;d.open();d.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:A4 portrait;margin:14mm}body{font:11pt Arial,sans-serif;color:#172c23;margin:0}header{display:flex;align-items:center;gap:12px;border-bottom:4px double #075b38;padding-bottom:8px;text-align:center}header img{width:65px;height:65px;object-fit:contain}header div{flex:1}h1{text-align:center;font-size:15pt}h2{font-size:19pt}h3{font-size:12pt}p{margin:8px 0}svg{display:block;width:100%;max-height:105mm}table{width:100%;border-collapse:collapse}td,th{border:1px solid #888;padding:5px}footer{display:grid;grid-template-columns:1fr 1fr;text-align:center;line-height:1;gap:0 12px;margin-top:20px;break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}</style></head><body></body></html>`);d.close();const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);const heading=d.createElement('h1');heading.textContent=title.toUpperCase();d.body.append(heading,d.importNode(snapshot,true));const f=d.createElement('footer');for(const text of ['Wali Kelas','Kendayakan, '+tanggal4b(today()),'','Mengetahui,','','Kepala TPQ MNU Alfalah']){const n=d.createElement('div');n.textContent=text||' ';f.append(n);}for(let i=0;i<2;i++){const n=d.createElement('div');n.style.height='65px';f.append(n);}for(const text of [classes.find(r=>String(r.kelas_id)===String(student?.kelas_id))?.nama_wali_kelas||'........................',p.nama_kepala_tpq||'........................']){const n=d.createElement('strong');n.textContent=text;f.append(n);}d.body.append(f);await Promise.all(Array.from(d.images).map(i=>i.decode().catch(()=>{})));await ws14hPrint(d,d.body,{jenis:'LAPORAN_PENDIDIKAN'},()=>{w.focus();w.print();},[f]);}catch(e){w.close();throw e;}});print.disabled=true;
   async function load(){const token=++seq;ready=false;print.disabled=true;result.replaceChildren(el('p','Memuat data…'));const id=sel.value,a=from.value,b=to.value;if(!a||!b||a>b||b>today()){result.textContent='Rentang tanggal tidak valid.';return;}
    try{let rows;if(wali){rows=(await rpc('lihat_absensi_wali')).filter(r=>String(r.santri_id)===id&&r.tanggal>=a&&r.tanggal<=b);}else{const history=await readRowsWS14C('riwayat_kelas_santri','id',q=>q.eq('santri_id',id));rows=history.length?await readInWS14C('absensi_santri','id,tanggal,status,keterangan,riwayat_kelas_id','riwayat_kelas_id',history.map(r=>r.id),q=>q.gte('tanggal',a).lte('tanggal',b),[['id',false]]):[];}
    if(!valid()||token!==seq)return;result.replaceChildren(el('h3',sel.selectedOptions[0].text),el('p',tanggal4b(a)+' – '+tanggal4b(b)));const days=new Map();for(const r of rows){if(!days.has(r.tanggal))days.set(r.tanggal,r);else{result.append(el('p','Ada catatan ganda pada tanggal yang sama. Periksa data absensi sebelum menggunakan grafik.'));return;}}rows=[...days.values()].sort((x,y)=>y.tanggal.localeCompare(x.tanggal));if(!rows.length){result.append(el('p','Belum ada data absensi pada periode ini.'));return;}
@@ -5473,7 +5490,7 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
  }
  d.body.append(d.importNode(snapshot,true));
  const f=d.createElement('footer');for(const text of ['Wali Kelas','Kendayakan, '+tanggal4b(today()),'','Mengetahui,','','Kepala TPQ MNU Alfalah']){const n=d.createElement('div');n.textContent=text||'\u00a0';f.append(n);}for(let i=0;i<2;i++){const n=d.createElement('div');n.style.height='65px';f.append(n);}for(const text of [classes.find(r=>String(r.kelas_id)===String(student?.kelas_id))?.nama_wali_kelas||'........................',p.nama_kepala_tpq||'........................']){const n=d.createElement('strong');n.textContent=text;f.append(n);}d.body.append(f);
- await Promise.all(Array.from(d.images).map(i=>i.decode()));if(d.fonts)await d.fonts.ready;if(!valid()){w.close();return;}const action=d.createElement('button');action.textContent='Cetak / Simpan PDF';action.style.cssText='display:block;margin:16px auto;padding:10px 18px;background:#075b38;color:white;border:0;border-radius:8px;font:inherit';const style=d.createElement('style');style.textContent='@media print{.ws-print-action{display:none!important}}';d.head.append(style);action.className='ws-print-action';action.onclick=()=>{w.focus();w.print();};d.body.prepend(action);w.focus();
+ await Promise.all(Array.from(d.images).map(i=>i.decode()));if(d.fonts)await d.fonts.ready;if(!valid()){w.close();return;}const action=d.createElement('button');action.textContent='Cetak / Simpan PDF';action.style.cssText='display:block;margin:16px auto;padding:10px 18px;background:#075b38;color:white;border:0;border-radius:8px;font:inherit';const style=d.createElement('style');style.textContent='@media print{.ws-print-action{display:none!important}}';d.head.append(style);action.className='ws-print-action';action.onclick=async()=>{try{await ws14hPrint(d,d.body,{jenis:'LAPORAN_PENDIDIKAN'},()=>{w.focus();w.print();},[f]);}catch(e){w.alert(e.message);}};d.body.prepend(action);w.focus();
  }catch(e){w.close();throw e;}
 }
 
@@ -5563,7 +5580,7 @@ async function cetakGrafikWS5(title,snapshot,student,valid){
     field('Indikator grafik',metric);field('Tampilan grafik',mode);
     const submit=el('button','Tampilkan laporan');submit.type='submit';formBox.append(submit);area.append(formBox);
     const result=node('div','ws9d-report');result.setAttribute('aria-live','polite');area.append(result);
-    const print=btn('Cetak / Simpan PDF',()=>{if(valid()&&ready)window.print();});print.disabled=true;
+    const print=btn('Cetak / Simpan PDF',()=>{if(valid()&&ready)return window.print();});print.disabled=true;
     let seq=0,ready=false;
     const currentSemester=()=>semesters.find(s=>String(s.id)===sem.value);
     const syncDates=reset=>{
@@ -5881,7 +5898,7 @@ async function bukaLaporanWS12C(m,kitab=false){
  }
  year.onchange=()=>{setMonths();load();};month.onchange=load;
  reload.onclick=()=>init(current());
- print.onclick=()=>{if(!ready||!active())return;window.print();};
+ print.onclick=()=>{if(!ready||!active())return;return wsNav11.run(()=>window.print());};
  await init();
 }
 document.head.append(el('style',cssLaporanWS12C));
@@ -5924,7 +5941,7 @@ document.head.append(el('style',cssLaporanWS12C));
   status.setAttribute('role','status');root.append(top,status,main);
   const month=el('input');month.type='month';month.min='1900-01';month.max='2100-12';month.value=initial;
   const label=el('label','Bulan dan tahun');label.append(month);
-  const prev=btn('‹ Sebelumnya',()=>shift(-1),top);top.append(label);const next=btn('Berikutnya ›',()=>shift(1),top);
+  const prev=btn('‹',()=>shift(-1),top);prev.title='Bulan sebelumnya';prev.setAttribute('aria-label',prev.title);top.append(label);const next=btn('›',()=>shift(1),top);next.title='Bulan berikutnya';next.setAttribute('aria-label',next.title);
   function shift(n){
    const r=monthRange(month.value),d=new Date(Date.UTC(r.y,r.n-1+n,1));
    const v=day(d.getUTCFullYear(),d.getUTCMonth()+1,1).slice(0,7);if(v<month.min||v>month.max)return;month.value=v;return load();
@@ -6066,6 +6083,1441 @@ document.head.append(el('style',cssLaporanWS12C));
  @media(max-width:520px){.ws14f-controls{gap:4px;grid-template-columns:1fr 1.4fr 1fr}.ws14f-controls button{padding:8px 3px;font-size:11px}.ws14f-grid{gap:2px}.ws14f-day,.ws14f-empty{min-height:48px;padding:3px}.ws14f-day small{font-size:9px}.ws14f-weekday{font-size:10px}}
  `));
 })();
+
+/* QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase. MIT License.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+
+const QR14H=(()=>{const modules={
+'./QR8bitByte':function(module,exports,require){
+var QRMode = require('./QRMode');
+
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
+}
+
+QR8bitByte.prototype = {
+
+	getLength : function() {
+		return this.data.length;
+	},
+	
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			// not JIS ...
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+
+module.exports = QR8bitByte;
+
+},
+'./QRBitBuffer':function(module,exports,require){
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+
+QRBitBuffer.prototype = {
+
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+	
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+	
+	getLengthInBits : function() {
+		return this.length;
+	},
+	
+	putBit : function(bit) {
+	
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+	
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+	
+		this.length++;
+	}
+};
+
+module.exports = QRBitBuffer;
+
+},
+'./QRErrorCorrectLevel':function(module,exports,require){
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+
+
+},
+'./QRMaskPattern':function(module,exports,require){
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+
+},
+'./QRMath':function(module,exports,require){
+var QRMath = {
+
+	glog : function(n) {
+	
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+		
+		return QRMath.LOG_TABLE[n];
+	},
+	
+	gexp : function(n) {
+	
+		while (n < 0) {
+			n += 255;
+		}
+	
+		while (n >= 256) {
+			n -= 255;
+		}
+	
+		return QRMath.EXP_TABLE[n];
+	},
+	
+	EXP_TABLE : new Array(256),
+	
+	LOG_TABLE : new Array(256)
+
+};
+	
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+
+module.exports = QRMath;
+
+},
+'./QRMode':function(module,exports,require){
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+
+},
+'./QRPolynomial':function(module,exports,require){
+var QRMath = require('./QRMath');
+
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+
+	var offset = 0;
+
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+
+QRPolynomial.prototype = {
+
+	get : function(index) {
+		return this.num[index];
+	},
+	
+	getLength : function() {
+		return this.num.length;
+	},
+	
+	multiply : function(e) {
+	
+		var num = new Array(this.getLength() + e.getLength() - 1);
+	
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+	
+		return new QRPolynomial(num, 0);
+	},
+	
+	mod : function(e) {
+	
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+	
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+	
+		var num = new Array(this.getLength() );
+		
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+		
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+	
+		// recursive call
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+
+module.exports = QRPolynomial;
+
+},
+'./QRRSBlock':function(module,exports,require){
+var QRErrorCorrectLevel = require('./QRErrorCorrectLevel');
+
+function QRRSBlock(totalCount, dataCount) {
+	this.totalCount = totalCount;
+	this.dataCount  = dataCount;
+}
+
+QRRSBlock.RS_BLOCK_TABLE = [
+
+	// L
+	// M
+	// Q
+	// H
+
+	// 1
+	[1, 26, 19],
+	[1, 26, 16],
+	[1, 26, 13],
+	[1, 26, 9],
+	
+	// 2
+	[1, 44, 34],
+	[1, 44, 28],
+	[1, 44, 22],
+	[1, 44, 16],
+
+	// 3
+	[1, 70, 55],
+	[1, 70, 44],
+	[2, 35, 17],
+	[2, 35, 13],
+
+	// 4		
+	[1, 100, 80],
+	[2, 50, 32],
+	[2, 50, 24],
+	[4, 25, 9],
+	
+	// 5
+	[1, 134, 108],
+	[2, 67, 43],
+	[2, 33, 15, 2, 34, 16],
+	[2, 33, 11, 2, 34, 12],
+	
+	// 6
+	[2, 86, 68],
+	[4, 43, 27],
+	[4, 43, 19],
+	[4, 43, 15],
+	
+	// 7		
+	[2, 98, 78],
+	[4, 49, 31],
+	[2, 32, 14, 4, 33, 15],
+	[4, 39, 13, 1, 40, 14],
+	
+	// 8
+	[2, 121, 97],
+	[2, 60, 38, 2, 61, 39],
+	[4, 40, 18, 2, 41, 19],
+	[4, 40, 14, 2, 41, 15],
+	
+	// 9
+	[2, 146, 116],
+	[3, 58, 36, 2, 59, 37],
+	[4, 36, 16, 4, 37, 17],
+	[4, 36, 12, 4, 37, 13],
+	
+	// 10		
+	[2, 86, 68, 2, 87, 69],
+	[4, 69, 43, 1, 70, 44],
+	[6, 43, 19, 2, 44, 20],
+	[6, 43, 15, 2, 44, 16],
+
+	// 11
+	[4, 101, 81],
+	[1, 80, 50, 4, 81, 51],
+	[4, 50, 22, 4, 51, 23],
+	[3, 36, 12, 8, 37, 13],
+
+	// 12
+	[2, 116, 92, 2, 117, 93],
+	[6, 58, 36, 2, 59, 37],
+	[4, 46, 20, 6, 47, 21],
+	[7, 42, 14, 4, 43, 15],
+
+	// 13
+	[4, 133, 107],
+	[8, 59, 37, 1, 60, 38],
+	[8, 44, 20, 4, 45, 21],
+	[12, 33, 11, 4, 34, 12],
+
+	// 14
+	[3, 145, 115, 1, 146, 116],
+	[4, 64, 40, 5, 65, 41],
+	[11, 36, 16, 5, 37, 17],
+	[11, 36, 12, 5, 37, 13],
+
+	// 15
+	[5, 109, 87, 1, 110, 88],
+	[5, 65, 41, 5, 66, 42],
+	[5, 54, 24, 7, 55, 25],
+	[11, 36, 12],
+
+	// 16
+	[5, 122, 98, 1, 123, 99],
+	[7, 73, 45, 3, 74, 46],
+	[15, 43, 19, 2, 44, 20],
+	[3, 45, 15, 13, 46, 16],
+
+	// 17
+	[1, 135, 107, 5, 136, 108],
+	[10, 74, 46, 1, 75, 47],
+	[1, 50, 22, 15, 51, 23],
+	[2, 42, 14, 17, 43, 15],
+
+	// 18
+	[5, 150, 120, 1, 151, 121],
+	[9, 69, 43, 4, 70, 44],
+	[17, 50, 22, 1, 51, 23],
+	[2, 42, 14, 19, 43, 15],
+
+	// 19
+	[3, 141, 113, 4, 142, 114],
+	[3, 70, 44, 11, 71, 45],
+	[17, 47, 21, 4, 48, 22],
+	[9, 39, 13, 16, 40, 14],
+
+	// 20
+	[3, 135, 107, 5, 136, 108],
+	[3, 67, 41, 13, 68, 42],
+	[15, 54, 24, 5, 55, 25],
+	[15, 43, 15, 10, 44, 16],
+
+	// 21
+	[4, 144, 116, 4, 145, 117],
+	[17, 68, 42],
+	[17, 50, 22, 6, 51, 23],
+	[19, 46, 16, 6, 47, 17],
+
+	// 22
+	[2, 139, 111, 7, 140, 112],
+	[17, 74, 46],
+	[7, 54, 24, 16, 55, 25],
+	[34, 37, 13],
+
+	// 23
+	[4, 151, 121, 5, 152, 122],
+	[4, 75, 47, 14, 76, 48],
+	[11, 54, 24, 14, 55, 25],
+	[16, 45, 15, 14, 46, 16],
+
+	// 24
+	[6, 147, 117, 4, 148, 118],
+	[6, 73, 45, 14, 74, 46],
+	[11, 54, 24, 16, 55, 25],
+	[30, 46, 16, 2, 47, 17],
+
+	// 25
+	[8, 132, 106, 4, 133, 107],
+	[8, 75, 47, 13, 76, 48],
+	[7, 54, 24, 22, 55, 25],
+	[22, 45, 15, 13, 46, 16],
+
+	// 26
+	[10, 142, 114, 2, 143, 115],
+	[19, 74, 46, 4, 75, 47],
+	[28, 50, 22, 6, 51, 23],
+	[33, 46, 16, 4, 47, 17],
+
+	// 27
+	[8, 152, 122, 4, 153, 123],
+	[22, 73, 45, 3, 74, 46],
+	[8, 53, 23, 26, 54, 24],
+	[12, 45, 15, 28, 46, 16],
+
+	// 28
+	[3, 147, 117, 10, 148, 118],
+	[3, 73, 45, 23, 74, 46],
+	[4, 54, 24, 31, 55, 25],
+	[11, 45, 15, 31, 46, 16],
+
+	// 29
+	[7, 146, 116, 7, 147, 117],
+	[21, 73, 45, 7, 74, 46],
+	[1, 53, 23, 37, 54, 24],
+	[19, 45, 15, 26, 46, 16],
+
+	// 30
+	[5, 145, 115, 10, 146, 116],
+	[19, 75, 47, 10, 76, 48],
+	[15, 54, 24, 25, 55, 25],
+	[23, 45, 15, 25, 46, 16],
+
+	// 31
+	[13, 145, 115, 3, 146, 116],
+	[2, 74, 46, 29, 75, 47],
+	[42, 54, 24, 1, 55, 25],
+	[23, 45, 15, 28, 46, 16],
+
+	// 32
+	[17, 145, 115],
+	[10, 74, 46, 23, 75, 47],
+	[10, 54, 24, 35, 55, 25],
+	[19, 45, 15, 35, 46, 16],
+
+	// 33
+	[17, 145, 115, 1, 146, 116],
+	[14, 74, 46, 21, 75, 47],
+	[29, 54, 24, 19, 55, 25],
+	[11, 45, 15, 46, 46, 16],
+
+	// 34
+	[13, 145, 115, 6, 146, 116],
+	[14, 74, 46, 23, 75, 47],
+	[44, 54, 24, 7, 55, 25],
+	[59, 46, 16, 1, 47, 17],
+
+	// 35
+	[12, 151, 121, 7, 152, 122],
+	[12, 75, 47, 26, 76, 48],
+	[39, 54, 24, 14, 55, 25],
+	[22, 45, 15, 41, 46, 16],
+
+	// 36
+	[6, 151, 121, 14, 152, 122],
+	[6, 75, 47, 34, 76, 48],
+	[46, 54, 24, 10, 55, 25],
+	[2, 45, 15, 64, 46, 16],
+
+	// 37
+	[17, 152, 122, 4, 153, 123],
+	[29, 74, 46, 14, 75, 47],
+	[49, 54, 24, 10, 55, 25],
+	[24, 45, 15, 46, 46, 16],
+
+	// 38
+	[4, 152, 122, 18, 153, 123],
+	[13, 74, 46, 32, 75, 47],
+	[48, 54, 24, 14, 55, 25],
+	[42, 45, 15, 32, 46, 16],
+
+	// 39
+	[20, 147, 117, 4, 148, 118],
+	[40, 75, 47, 7, 76, 48],
+	[43, 54, 24, 22, 55, 25],
+	[10, 45, 15, 67, 46, 16],
+
+	// 40
+	[19, 148, 118, 6, 149, 119],
+	[18, 75, 47, 31, 76, 48],
+	[34, 54, 24, 34, 55, 25],
+	[20, 45, 15, 61, 46, 16]
+];
+
+QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
+	
+	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
+	
+	if (rsBlock === undefined) {
+		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
+	}
+
+	var length = rsBlock.length / 3;
+	
+	var list = [];
+	
+	for (var i = 0; i < length; i++) {
+
+		var count = rsBlock[i * 3 + 0];
+		var totalCount = rsBlock[i * 3 + 1];
+		var dataCount  = rsBlock[i * 3 + 2];
+
+		for (var j = 0; j < count; j++) {
+			list.push(new QRRSBlock(totalCount, dataCount) );	
+		}
+	}
+	
+	return list;
+};
+
+QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
+
+	switch(errorCorrectLevel) {
+	case QRErrorCorrectLevel.L :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+	case QRErrorCorrectLevel.M :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+	case QRErrorCorrectLevel.Q :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+	case QRErrorCorrectLevel.H :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+	default :
+		return undefined;
+	}
+};
+
+module.exports = QRRSBlock;
+
+},
+'./QRUtil':function(module,exports,require){
+var QRMode = require('./QRMode');
+var QRPolynomial = require('./QRPolynomial');
+var QRMath = require('./QRMath');
+var QRMaskPattern = require('./QRMaskPattern');
+
+var QRUtil = {
+
+    PATTERN_POSITION_TABLE : [
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],        
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70],
+        [6, 26, 50, 74],
+        [6, 30, 54, 78],
+        [6, 30, 56, 82],
+        [6, 30, 58, 86],
+        [6, 34, 62, 90],
+        [6, 28, 50, 72, 94],
+        [6, 26, 50, 74, 98],
+        [6, 30, 54, 78, 102],
+        [6, 28, 54, 80, 106],
+        [6, 32, 58, 84, 110],
+        [6, 30, 58, 86, 114],
+        [6, 34, 62, 90, 118],
+        [6, 26, 50, 74, 98, 122],
+        [6, 30, 54, 78, 102, 126],
+        [6, 26, 52, 78, 104, 130],
+        [6, 30, 56, 82, 108, 134],
+        [6, 34, 60, 86, 112, 138],
+        [6, 30, 58, 86, 114, 142],
+        [6, 34, 62, 90, 118, 146],
+        [6, 30, 54, 78, 102, 126, 150],
+        [6, 24, 50, 76, 102, 128, 154],
+        [6, 28, 54, 80, 106, 132, 158],
+        [6, 32, 58, 84, 110, 136, 162],
+        [6, 26, 54, 82, 110, 138, 166],
+        [6, 30, 58, 86, 114, 142, 170]
+    ],
+
+    G15 : (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0),
+    G18 : (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0),
+    G15_MASK : (1 << 14) | (1 << 12) | (1 << 10)    | (1 << 4) | (1 << 1),
+
+    getBCHTypeInfo : function(data) {
+        var d = data << 10;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );    
+        }
+        return ( (data << 10) | d) ^ QRUtil.G15_MASK;
+    },
+
+    getBCHTypeNumber : function(data) {
+        var d = data << 12;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );    
+        }
+        return (data << 12) | d;
+    },
+
+    getBCHDigit : function(data) {
+
+        var digit = 0;
+
+        while (data !== 0) {
+            digit++;
+            data >>>= 1;
+        }
+
+        return digit;
+    },
+
+    getPatternPosition : function(typeNumber) {
+        return QRUtil.PATTERN_POSITION_TABLE[typeNumber - 1];
+    },
+
+    getMask : function(maskPattern, i, j) {
+        
+        switch (maskPattern) {
+            
+        case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
+        case QRMaskPattern.PATTERN001 : return i % 2 === 0;
+        case QRMaskPattern.PATTERN010 : return j % 3 === 0;
+        case QRMaskPattern.PATTERN011 : return (i + j) % 3 === 0;
+        case QRMaskPattern.PATTERN100 : return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 === 0;
+        case QRMaskPattern.PATTERN101 : return (i * j) % 2 + (i * j) % 3 === 0;
+        case QRMaskPattern.PATTERN110 : return ( (i * j) % 2 + (i * j) % 3) % 2 === 0;
+        case QRMaskPattern.PATTERN111 : return ( (i * j) % 3 + (i + j) % 2) % 2 === 0;
+
+        default :
+            throw new Error("bad maskPattern:" + maskPattern);
+        }
+    },
+
+    getErrorCorrectPolynomial : function(errorCorrectLength) {
+
+        var a = new QRPolynomial([1], 0);
+
+        for (var i = 0; i < errorCorrectLength; i++) {
+            a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0) );
+        }
+
+        return a;
+    },
+
+    getLengthInBits : function(mode, type) {
+
+        if (1 <= type && type < 10) {
+
+            // 1 - 9
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 10;
+            case QRMode.MODE_ALPHA_NUM  : return 9;
+            case QRMode.MODE_8BIT_BYTE  : return 8;
+            case QRMode.MODE_KANJI      : return 8;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 27) {
+
+            // 10 - 26
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 12;
+            case QRMode.MODE_ALPHA_NUM  : return 11;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 10;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 41) {
+
+            // 27 - 40
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 14;
+            case QRMode.MODE_ALPHA_NUM  : return 13;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 12;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else {
+            throw new Error("type:" + type);
+        }
+    },
+
+    getLostPoint : function(qrCode) {
+        
+        var moduleCount = qrCode.getModuleCount();
+        var lostPoint = 0;
+        var row = 0; 
+        var col = 0;
+
+        
+        // LEVEL1
+        
+        for (row = 0; row < moduleCount; row++) {
+
+            for (col = 0; col < moduleCount; col++) {
+
+                var sameCount = 0;
+                var dark = qrCode.isDark(row, col);
+
+                for (var r = -1; r <= 1; r++) {
+
+                    if (row + r < 0 || moduleCount <= row + r) {
+                        continue;
+                    }
+
+                    for (var c = -1; c <= 1; c++) {
+
+                        if (col + c < 0 || moduleCount <= col + c) {
+                            continue;
+                        }
+
+                        if (r === 0 && c === 0) {
+                            continue;
+                        }
+
+                        if (dark === qrCode.isDark(row + r, col + c) ) {
+                            sameCount++;
+                        }
+                    }
+                }
+
+                if (sameCount > 5) {
+                    lostPoint += (3 + sameCount - 5);
+                }
+            }
+        }
+
+        // LEVEL2
+
+        for (row = 0; row < moduleCount - 1; row++) {
+            for (col = 0; col < moduleCount - 1; col++) {
+                var count = 0;
+                if (qrCode.isDark(row,     col    ) ) count++;
+                if (qrCode.isDark(row + 1, col    ) ) count++;
+                if (qrCode.isDark(row,     col + 1) ) count++;
+                if (qrCode.isDark(row + 1, col + 1) ) count++;
+                if (count === 0 || count === 4) {
+                    lostPoint += 3;
+                }
+            }
+        }
+
+        // LEVEL3
+
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount - 6; col++) {
+                if (qrCode.isDark(row, col) && 
+                        !qrCode.isDark(row, col + 1) && 
+                         qrCode.isDark(row, col + 2) && 
+                         qrCode.isDark(row, col + 3) && 
+                         qrCode.isDark(row, col + 4) && 
+                        !qrCode.isDark(row, col + 5) && 
+                         qrCode.isDark(row, col + 6) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount - 6; row++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row + 1, col) &&
+                         qrCode.isDark(row + 2, col) &&
+                         qrCode.isDark(row + 3, col) &&
+                         qrCode.isDark(row + 4, col) &&
+                        !qrCode.isDark(row + 5, col) &&
+                         qrCode.isDark(row + 6, col) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        // LEVEL4
+        
+        var darkCount = 0;
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount; row++) {
+                if (qrCode.isDark(row, col) ) {
+                    darkCount++;
+                }
+            }
+        }
+        
+        var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+        lostPoint += ratio * 10;
+
+        return lostPoint;       
+    }
+
+};
+
+module.exports = QRUtil;
+
+},
+'./index':function(module,exports,require){
+//---------------------------------------------------------------------
+// QRCode for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//   http://www.opensource.org/licenses/mit-license.php
+//
+// The word "QR Code" is registered trademark of 
+// DENSO WAVE INCORPORATED
+//   http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+// Modified to work in node for this project (and some refactoring)
+//---------------------------------------------------------------------
+
+var QR8bitByte = require('./QR8bitByte');
+var QRUtil = require('./QRUtil');
+var QRPolynomial = require('./QRPolynomial');
+var QRRSBlock = require('./QRRSBlock');
+var QRBitBuffer = require('./QRBitBuffer');
+
+function QRCode(typeNumber, errorCorrectLevel) {
+	this.typeNumber = typeNumber;
+	this.errorCorrectLevel = errorCorrectLevel;
+	this.modules = null;
+	this.moduleCount = 0;
+	this.dataCache = null;
+	this.dataList = [];
+}
+
+QRCode.prototype = {
+	
+	addData : function(data) {
+		var newData = new QR8bitByte(data);
+		this.dataList.push(newData);
+		this.dataCache = null;
+	},
+	
+	isDark : function(row, col) {
+		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
+			throw new Error(row + "," + col);
+		}
+		return this.modules[row][col];
+	},
+
+	getModuleCount : function() {
+		return this.moduleCount;
+	},
+	
+	make : function() {
+		// Calculate automatically typeNumber if provided is < 1
+		if (this.typeNumber < 1 ){
+			var typeNumber = 1;
+			for (typeNumber = 1; typeNumber < 40; typeNumber++) {
+				var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, this.errorCorrectLevel);
+
+				var buffer = new QRBitBuffer();
+				var totalDataCount = 0;
+				for (var i = 0; i < rsBlocks.length; i++) {
+					totalDataCount += rsBlocks[i].dataCount;
+				}
+
+				for (var x = 0; x < this.dataList.length; x++) {
+					var data = this.dataList[x];
+					buffer.put(data.mode, 4);
+					buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+					data.write(buffer);
+				}
+				if (buffer.getLengthInBits() <= totalDataCount * 8)
+					break;
+			}
+			this.typeNumber = typeNumber;
+		}
+		this.makeImpl(false, this.getBestMaskPattern() );
+	},
+	
+	makeImpl : function(test, maskPattern) {
+		
+		this.moduleCount = this.typeNumber * 4 + 17;
+		this.modules = new Array(this.moduleCount);
+		
+		for (var row = 0; row < this.moduleCount; row++) {
+			
+			this.modules[row] = new Array(this.moduleCount);
+			
+			for (var col = 0; col < this.moduleCount; col++) {
+				this.modules[row][col] = null;//(col + row) % 3;
+			}
+		}
+	
+		this.setupPositionProbePattern(0, 0);
+		this.setupPositionProbePattern(this.moduleCount - 7, 0);
+		this.setupPositionProbePattern(0, this.moduleCount - 7);
+		this.setupPositionAdjustPattern();
+		this.setupTimingPattern();
+		this.setupTypeInfo(test, maskPattern);
+		
+		if (this.typeNumber >= 7) {
+			this.setupTypeNumber(test);
+		}
+	
+		if (this.dataCache === null) {
+			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
+		}
+	
+		this.mapData(this.dataCache, maskPattern);
+	},
+
+	setupPositionProbePattern : function(row, col)  {
+		
+		for (var r = -1; r <= 7; r++) {
+			
+			if (row + r <= -1 || this.moduleCount <= row + r) continue;
+			
+			for (var c = -1; c <= 7; c++) {
+				
+				if (col + c <= -1 || this.moduleCount <= col + c) continue;
+				
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) || 
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) || 
+                     (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+					this.modules[row + r][col + c] = true;
+				} else {
+					this.modules[row + r][col + c] = false;
+				}
+			}		
+		}		
+	},
+	
+	getBestMaskPattern : function() {
+	
+		var minLostPoint = 0;
+		var pattern = 0;
+	
+		for (var i = 0; i < 8; i++) {
+			
+			this.makeImpl(true, i);
+	
+			var lostPoint = QRUtil.getLostPoint(this);
+	
+			if (i === 0 || minLostPoint >  lostPoint) {
+				minLostPoint = lostPoint;
+				pattern = i;
+			}
+		}
+	
+		return pattern;
+	},
+	
+	createMovieClip : function(target_mc, instance_name, depth) {
+	
+		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
+		var cs = 1;
+	
+		this.make();
+
+		for (var row = 0; row < this.modules.length; row++) {
+			
+			var y = row * cs;
+			
+			for (var col = 0; col < this.modules[row].length; col++) {
+	
+				var x = col * cs;
+				var dark = this.modules[row][col];
+			
+				if (dark) {
+					qr_mc.beginFill(0, 100);
+					qr_mc.moveTo(x, y);
+					qr_mc.lineTo(x + cs, y);
+					qr_mc.lineTo(x + cs, y + cs);
+					qr_mc.lineTo(x, y + cs);
+					qr_mc.endFill();
+				}
+			}
+		}
+		
+		return qr_mc;
+	},
+
+	setupTimingPattern : function() {
+		
+		for (var r = 8; r < this.moduleCount - 8; r++) {
+			if (this.modules[r][6] !== null) {
+				continue;
+			}
+			this.modules[r][6] = (r % 2 === 0);
+		}
+	
+		for (var c = 8; c < this.moduleCount - 8; c++) {
+			if (this.modules[6][c] !== null) {
+				continue;
+			}
+			this.modules[6][c] = (c % 2 === 0);
+		}
+	},
+	
+	setupPositionAdjustPattern : function() {
+	
+		var pos = QRUtil.getPatternPosition(this.typeNumber);
+		
+		for (var i = 0; i < pos.length; i++) {
+		
+			for (var j = 0; j < pos.length; j++) {
+			
+				var row = pos[i];
+				var col = pos[j];
+				
+				if (this.modules[row][col] !== null) {
+					continue;
+				}
+				
+				for (var r = -2; r <= 2; r++) {
+				
+					for (var c = -2; c <= 2; c++) {
+					
+						if (Math.abs(r) === 2 || 
+                            Math.abs(c) === 2 ||
+                            (r === 0 && c === 0) ) {
+							this.modules[row + r][col + c] = true;
+						} else {
+							this.modules[row + r][col + c] = false;
+						}
+					}
+				}
+			}
+		}
+	},
+	
+	setupTypeNumber : function(test) {
+	
+		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
+        var mod;
+	
+		for (var i = 0; i < 18; i++) {
+			mod = (!test && ( (bits >> i) & 1) === 1);
+			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
+		}
+	
+		for (var x = 0; x < 18; x++) {
+			mod = (!test && ( (bits >> x) & 1) === 1);
+			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
+		}
+	},
+	
+	setupTypeInfo : function(test, maskPattern) {
+	
+		var data = (this.errorCorrectLevel << 3) | maskPattern;
+		var bits = QRUtil.getBCHTypeInfo(data);
+        var mod;
+	
+		// vertical		
+		for (var v = 0; v < 15; v++) {
+	
+			mod = (!test && ( (bits >> v) & 1) === 1);
+	
+			if (v < 6) {
+				this.modules[v][8] = mod;
+			} else if (v < 8) {
+				this.modules[v + 1][8] = mod;
+			} else {
+				this.modules[this.moduleCount - 15 + v][8] = mod;
+			}
+		}
+	
+		// horizontal
+		for (var h = 0; h < 15; h++) {
+	
+			mod = (!test && ( (bits >> h) & 1) === 1);
+			
+			if (h < 8) {
+				this.modules[8][this.moduleCount - h - 1] = mod;
+			} else if (h < 9) {
+				this.modules[8][15 - h - 1 + 1] = mod;
+			} else {
+				this.modules[8][15 - h - 1] = mod;
+			}
+		}
+	
+		// fixed module
+		this.modules[this.moduleCount - 8][8] = (!test);
+	
+	},
+	
+	mapData : function(data, maskPattern) {
+		
+		var inc = -1;
+		var row = this.moduleCount - 1;
+		var bitIndex = 7;
+		var byteIndex = 0;
+		
+		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
+	
+			if (col === 6) col--;
+	
+			while (true) {
+	
+				for (var c = 0; c < 2; c++) {
+					
+					if (this.modules[row][col - c] === null) {
+						
+						var dark = false;
+	
+						if (byteIndex < data.length) {
+							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
+						}
+	
+						var mask = QRUtil.getMask(maskPattern, row, col - c);
+	
+						if (mask) {
+							dark = !dark;
+						}
+						
+						this.modules[row][col - c] = dark;
+						bitIndex--;
+	
+						if (bitIndex === -1) {
+							byteIndex++;
+							bitIndex = 7;
+						}
+					}
+				}
+								
+				row += inc;
+	
+				if (row < 0 || this.moduleCount <= row) {
+					row -= inc;
+					inc = -inc;
+					break;
+				}
+			}
+		}
+		
+	}
+
+};
+
+QRCode.PAD0 = 0xEC;
+QRCode.PAD1 = 0x11;
+
+QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
+	
+	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
+	
+	var buffer = new QRBitBuffer();
+	
+	for (var i = 0; i < dataList.length; i++) {
+		var data = dataList[i];
+		buffer.put(data.mode, 4);
+		buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+		data.write(buffer);
+	}
+
+	// calc num max data.
+	var totalDataCount = 0;
+	for (var x = 0; x < rsBlocks.length; x++) {
+		totalDataCount += rsBlocks[x].dataCount;
+	}
+
+	if (buffer.getLengthInBits() > totalDataCount * 8) {
+		throw new Error("code length overflow. (" + 
+            buffer.getLengthInBits() + 
+            ">" +  
+            totalDataCount * 8 + 
+            ")");
+	}
+
+	// end code
+	if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+		buffer.put(0, 4);
+	}
+
+	// padding
+	while (buffer.getLengthInBits() % 8 !== 0) {
+		buffer.putBit(false);
+	}
+
+	// padding
+	while (true) {
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD0, 8);
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD1, 8);
+	}
+
+	return QRCode.createBytes(buffer, rsBlocks);
+};
+
+QRCode.createBytes = function(buffer, rsBlocks) {
+
+	var offset = 0;
+	
+	var maxDcCount = 0;
+	var maxEcCount = 0;
+	
+	var dcdata = new Array(rsBlocks.length);
+	var ecdata = new Array(rsBlocks.length);
+	
+	for (var r = 0; r < rsBlocks.length; r++) {
+
+		var dcCount = rsBlocks[r].dataCount;
+		var ecCount = rsBlocks[r].totalCount - dcCount;
+
+		maxDcCount = Math.max(maxDcCount, dcCount);
+		maxEcCount = Math.max(maxEcCount, ecCount);
+		
+		dcdata[r] = new Array(dcCount);
+		
+		for (var i = 0; i < dcdata[r].length; i++) {
+			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
+		}
+		offset += dcCount;
+		
+		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+		var modPoly = rawPoly.mod(rsPoly);
+		ecdata[r] = new Array(rsPoly.getLength() - 1);
+		for (var x = 0; x < ecdata[r].length; x++) {
+            var modIndex = x + modPoly.getLength() - ecdata[r].length;
+			ecdata[r][x] = (modIndex >= 0)? modPoly.get(modIndex) : 0;
+		}
+
+	}
+	
+	var totalCodeCount = 0;
+	for (var y = 0; y < rsBlocks.length; y++) {
+		totalCodeCount += rsBlocks[y].totalCount;
+	}
+
+	var data = new Array(totalCodeCount);
+	var index = 0;
+
+	for (var z = 0; z < maxDcCount; z++) {
+		for (var s = 0; s < rsBlocks.length; s++) {
+			if (z < dcdata[s].length) {
+				data[index++] = dcdata[s][z];
+			}
+		}
+	}
+
+	for (var xx = 0; xx < maxEcCount; xx++) {
+		for (var t = 0; t < rsBlocks.length; t++) {
+			if (xx < ecdata[t].length) {
+				data[index++] = ecdata[t][xx];
+			}
+		}
+	}
+
+	return data;
+
+};
+
+module.exports = QRCode;
+
+}
+};const cache={};function require(id){if(!cache[id]){const m={exports:{}};cache[id]=m;modules[id](m,m.exports,require);}return cache[id].exports;}return {QRCode:require("./index"),level:require("./QRErrorCorrectLevel").M};})();
+/* WS.05C.12C.14H — Pilihan tanda tangan; QR persetujuan internal. */
+const ws14hNames={KUITANSI:'Kuitansi pembayaran',BUKTI_KELUAR:'Bukti keluar',SURAT:'Surat keluar',RAPOR:'Rapor',JADWAL:'Jadwal pelajaran',LAPORAN_KEUANGAN:'Laporan keuangan',LAPORAN_KITAB:'Laporan kitab',LAPORAN_PENDIDIKAN:'Laporan pendidikan',INVENTARIS:'Inventaris',REKAP_PSB:'Rekap pendaftaran'};
+const ws14hAdmin=()=>profile?.role==='admin'&&profile.disetujui===true;
+const ws14hStyle=`
+.ws14h-dialog{width:min(440px,calc(100vw - 28px));max-width:95vw;box-sizing:border-box;border:1px solid #c8d9cd;border-radius:15px;padding:20px;color:#174a34;background:white;font:15px/1.5 Arial,sans-serif;max-height:90vh;overflow:auto}
+.ws14h-dialog::backdrop{background:#122c23a8}
+.ws14h-dialog h3{margin:0 0 10px;font-size:19px}
+.ws14h-dialog label{display:flex;align-items:flex-start;gap:10px;padding:12px 8px;margin:5px 0;border:1px solid #dce5dc;border-radius:8px;cursor:pointer}
+.ws14h-dialog input[type=radio]{margin:4px 0 0;width:17px;height:17px;min-height:0;flex:none;accent-color:#087342}
+.ws14h-dialog small{display:block;color:#56655d;font-size:12px}
+.ws14h-dialog .actions{display:flex;gap:8px;margin-top:14px}
+.ws14h-dialog button{flex:1;min-width:0;border:0;border-radius:8px;padding:11px;color:#fff;background:#075c37;font:inherit;cursor:pointer}
+.ws14h-dialog button:first-child{background:#e9efeb;color:#194733}
+.ws14h-qr{display:flex!important;justify-content:flex-end;align-items:center;gap:12px;text-align:left!important;margin:14px 0 0;break-inside:avoid;page-break-inside:avoid;color:#172c23;font:12px/1.4 Arial,sans-serif!important}
+.ws14h-qr img{width:30mm!important;height:30mm!important;object-fit:contain;image-rendering:pixelated;flex:none}
+.ws14h-qr div{max-width:76mm;overflow-wrap:anywhere}
+.ws14h-qr small{display:block;font-size:10px;margin-top:4px}
+.ws14h-manual{margin:15px 0 0;text-align:right;break-inside:avoid;page-break-inside:avoid;font:13px/1.4 Arial,sans-serif}
+.ws14h-manual div{height:65px}
+@media print{.ws14h-dialog{display:none!important}.ws14h-qr{font-size:10pt!important}.ws14h-qr small{font-size:8pt}}
+`;
+function ws14hCSS(doc){if(!doc.getElementById('ws14hStyle')){const s=doc.createElement('style');s.id='ws14hStyle';s.textContent=ws14hStyle;doc.head.append(s);}}
+function ws14hChoose(doc,meta){
+ ws14hCSS(doc);
+ return new Promise(resolve=>{
+  const d=doc.createElement('dialog');d.className='ws14h-dialog';d.setAttribute('aria-labelledby','ws14h-choice-title');
+  const h=doc.createElement('h3');h.id='ws14h-choice-title';h.textContent='Pilihan Tanda Tangan';d.append(h);
+  const allow=ws14hAdmin()&&!!meta?.jenis&&meta.allow!==false&&!!globalThis.crypto?.subtle;
+  const opts=[['manual','Manual','Ruang tanda tangan dan stempel basah seperti biasa.'],['elektronik','Elektronik (QR)','Persetujuan internal atas nama akun admin yang menyetujui. Bukan tanda tangan tersertifikasi.'],['kosong','Kosong','Tidak menampilkan bagian tanda tangan, termasuk nama dan jabatan.']];
+  for(const [value,label,description] of opts){
+   const l=doc.createElement('label'),i=doc.createElement('input'),s=doc.createElement('span'),b=doc.createElement('strong'),p=doc.createElement('small');
+   i.type='radio';i.name='ws14hmode';i.value=value;i.checked=value==='manual';i.disabled=value==='elektronik'&&!allow;
+   b.textContent=label;p.textContent=description+(i.disabled?' Tidak tersedia untuk akun/dokumen ini.':'');s.append(b,p);l.append(i,s);d.append(l);
+  }
+  const actions=doc.createElement('div');actions.className='actions';
+  const cancel=doc.createElement('button'),ok=doc.createElement('button');cancel.type=ok.type='button';cancel.textContent='Batal';ok.textContent='Lanjutkan';actions.append(cancel,ok);d.append(actions);doc.body.append(d);
+  let done=false;
+  const onHide=()=>finish(null);
+  const finish=v=>{if(done)return;done=true;doc.defaultView?.removeEventListener('pagehide',onHide);if(d.open)d.close();d.remove();resolve(v);};
+  doc.defaultView?.addEventListener('pagehide',onHide,{once:true});
+  cancel.onclick=()=>finish(null);d.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
+  ok.onclick=()=>{const mode=d.querySelector('input:checked')?.value;if(mode==='elektronik'&&!allow)return;finish(mode||'manual');};
+  try{d.showModal();}catch(e){finish(null);}
+ });
+}
+function ws14hURL(token){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token))throw Error('Kode verifikasi tidak valid.');const u=new URL('verifikasi.html',window.location.href);u.hash=token;return u.href;}
+function ws14hQR(token,doc=document){
+ const qr=new QR14H.QRCode(0,QR14H.level);qr.addData(ws14hURL(token));qr.make();
+ const count=qr.getModuleCount(),scale=8,quiet=4,canvas=doc.createElement('canvas');canvas.width=canvas.height=(count+quiet*2)*scale;
+ const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#000';
+ for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))c.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+ return canvas;
+}
+function ws14hDate(s){return new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'}).format(new Date(s))+' WIB';}
+function ws14hMeta(jenis,r,keys){const expected={};for(const k of keys)if(Object.prototype.hasOwnProperty.call(r,k))expected[k]=r[k]??null;return {jenis,id:String(r.id),nomor:String(r.nomor_kwitansi??r.nomor_surat??''),expected};}
+async function ws14hIssue(meta,root,owner){
+ if(!ws14hAdmin()||profile!==owner||meta.allow===false||!root.isConnected)throw Error('Akses atau dokumen berubah. Buka kembali.');
+ if(meta.jenis==='RAPOR'){
+  const fresh=await rpc('lihat_rapor_4k',{});
+  const selected=fresh.filter(x=>String(x.riwayat_kelas_id)===meta.id);
+  if(!selected.length||selected.some(x=>x.status_rapor!=='Terbit')||ws14hRaporSnapshot(selected)!==meta.snapshot)throw Error('Data rapor berubah. Buka kembali.');
+ }
+ // Sidik teks pratinjau untuk catatan internal, bukan tanda tangan digital atas byte PDF.
+ const norm=root.cloneNode(true);norm.querySelectorAll('button,.ws-print-action,.ws14h-dialog,.ws14h-qr').forEach(n=>n.remove());
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(norm.textContent))),n=>n.toString(16).padStart(2,'0')).join('');
+ if(profile!==owner||!root.isConnected)throw Error('Sesi berubah. Buka kembali.');
+ const r=await rpc('buat_registrasi_14h',{p_jenis:meta.jenis,p_sumber_id:meta.id??null,p_nomor:meta.nomor??null,p_hash:hash,p_expected:meta.expected??null});
+ if(!r?.token||!r?.nama||!r.waktu||r.jenis!==meta.jenis)throw Error('Registrasi tidak terkonfirmasi. Periksa menu Verifikasi Dokumen.');
+ if(profile!==owner||!root.isConnected)throw Error('Sesi berubah setelah registrasi. Periksa menu Verifikasi Dokumen.');
+ return r;
+}
+function ws14hRaporSnapshot(rows){return JSON.stringify(rows.map(r=>JSON.stringify(Object.keys(r).sort().map(k=>[k,r[k]]))).sort());}
+function ws14hQRBlock(doc,r,original){
+ const e=doc.createElement('div');e.className='ws14h-qr';const im=doc.createElement('img');im.alt='QR verifikasi dokumen';im.src=ws14hQR(r.token,doc).toDataURL('image/png');
+ const body=doc.createElement('div'),b=doc.createElement('strong');b.textContent='Disetujui secara elektronik (internal)';body.append(b);
+ const add=(text,tag='div')=>{const n=doc.createElement(tag);n.textContent=text;body.append(n);};
+ add(r.nama);add(ws14hDate(r.waktu));add('Kode: '+r.token.slice(-8).toUpperCase(),'small');if(original)add('Petugas sesuai dokumen: '+original);
+ add('Pindai QR untuk memeriksa registrasi. Bukan TTE tersertifikasi.','small');e.append(im,body);return e;
+}
+let ws14hPrinting=false;
+async function ws14hPrint(doc,root,meta,nativePrint,signs){
+ if(ws14hPrinting)return;ws14hPrinting=true;const owner=profile;let cleanup=null;
+ try{
+  if(!root.isConnected)return;
+  const mode=await ws14hChoose(doc,meta);
+  if(!mode)return;
+  if(profile!==owner||!root.isConnected)throw Error('Dokumen atau sesi berubah. Buka kembali.');
+  if(mode==='manual'){nativePrint();return mode;}
+  const before=signs.map(n=>[n,n.style.getPropertyValue('display'),n.style.getPropertyPriority('display')]);let qr=null;
+  if(mode==='elektronik'){
+   const r=await ws14hIssue(meta,root,owner);
+   const actor=signs.find(n=>n.classList.contains('ttd4H'))?.querySelector('strong,b')?.textContent;
+   qr=ws14hQRBlock(doc,r,actor);await qr.querySelector('img').decode();
+  }
+  if(profile!==owner||!root.isConnected)throw Error('Dokumen berubah. Buka kembali.');
+  for(const [n] of before)n.style.setProperty('display','none','important');
+  if(qr)root.append(qr);
+  const win=doc.defaultView;
+  cleanup=()=>{for(const [n,v,p] of before){if(v)n.style.setProperty('display',v,p);else n.style.removeProperty('display');}qr?.remove();win.removeEventListener('afterprint',cleanup);cleanup=null;};
+  win.addEventListener('afterprint',cleanup,{once:true});
+  try{nativePrint();}catch(e){cleanup?.();throw e;}
+  // Chrome desktop dispatches afterprint; timeout is a local cleanup fallback only.
+  setTimeout(()=>cleanup?.(),180000);
+  return mode;
+ }finally{ws14hPrinting=false;}
+}
+function ws14hMainMeta(root,heading,signs){
+ const specific=root.querySelector('.kwitansi4H,.rapor4k')?.ws14hMeta;
+ if(specific)return specific;
+ if(signs.some(n=>n.matches('.pengesahan4E')))return {jenis:'JADWAL'};
+ if(signs.some(n=>n.matches('.ttdInventaris4M2')))return {jenis:'INVENTARIS'};
+ if(signs.some(n=>n.matches('.ttd4N')))return {jenis:'LAPORAN_KITAB'};
+ if(signs.some(n=>n.matches('.ws12c-sign')))return {jenis:/kitab/i.test(heading)?'LAPORAN_KITAB':'LAPORAN_KEUANGAN'};
+ if(/absensi|prestasi|capaian bacaan|jadwal|nilai/i.test(heading))return {jenis:'LAPORAN_PENDIDIKAN',allow:!/rapor/i.test(heading)};
+ if(/syahriyah|pembayaran kegiatan|ringkasan kas|buku kas|riwayat koreksi/i.test(heading))return {jenis:'LAPORAN_KEUANGAN'};
+ if(/kas kitab|penjualan kitab|stok kitab/i.test(heading))return {jenis:'LAPORAN_KITAB'};
+ return {allow:false};
+}
+function ws14hManualFooter(doc,root){const f=doc.createElement('div');f.className='ws14h-manual';const a=doc.createElement('span'),b=doc.createElement('div'),c=doc.createElement('strong');a.textContent='Petugas penyusun';c.textContent=profile?.nama_lengkap||'(........................)';f.append(a,b,c);root.append(f);return f;}
+async function ws14hRegistry(offset=0){
+ if(!ws14hAdmin())throw Error('Akses ditolak.');
+ const owner=profile,root=$('content');$('heading').textContent='Verifikasi Dokumen';$('tools').replaceChildren();root.replaceChildren(el('p','Memuat registrasi...'));
+ const rows=await rpc('daftar_registrasi_14h',{p_offset:offset});
+ if(profile!==owner||!ws14hAdmin())return;
+ root.replaceChildren(el('p','Persetujuan elektronik internal. Pencabutan QR tidak membatalkan transaksi, surat, maupun rapor.'));
+ btn('Muat ulang',()=>ws14hRegistry(offset));if(offset)btn('‹ Sebelumnya',()=>ws14hRegistry(Math.max(0,offset-50)));if(rows.length===50)btn('Berikutnya ›',()=>ws14hRegistry(offset+50));
+ root.append(el('p','Halaman '+(offset/50+1)));
+ if(!rows.length){root.append(el('p','Belum ada registrasi pada halaman ini.'));return;}
+ for(const r of rows){
+  const card=el('div');card.style.cssText='border:1px solid #dce7df;border-radius:8px;padding:12px;margin:8px 0;overflow-wrap:anywhere';
+  card.append(el('strong',ws14hNames[r.jenis]||r.jenis),el('p',(r.nomor_resmi?'Nomor: '+r.nomor_resmi+' · ':'')+r.nama_penandatangan+' · '+ws14hDate(r.dibuat_pada)),el('p',r.dicabut_pada?'Dicabut':'Periksa status terkini melalui QR'));
+  const link=el('a','Buka halaman verifikasi');link.href=ws14hURL(r.token);link.target='_blank';link.rel='noopener noreferrer';card.append(link);
+  if(!r.dicabut_pada)btn('Cabut QR',async()=>{if(!ws14hAdmin()||profile!==owner)throw Error('Akses ditolak.');if(!await alfalahConfirm('Cabut registrasi QR ini? Dokumen sumber tidak diubah.'))return;await rpc('cabut_dokumen_14h',{p_token:r.token});await ws14hRegistry(offset);},card);
+  root.append(card);
+ }
+}
+ws14hCSS(document);
+{
+ const oldPrint=window.print.bind(window);
+ window.print=async()=>{
+  if(ws14hPrinting)return;
+  const root=$('content');if(!root?.isConnected)return oldPrint();
+  const signs=[...root.querySelectorAll('.ttd4H,.ttd4k,.ttd4N,.ttdInventaris4M2,.pengesahan4E,.ws12c-sign,.sign6c,.signs6h1')];
+  const heading=$('heading')?.textContent||'',meta=ws14hMainMeta(root,heading,signs);
+  if(!signs.length&&!meta.jenis)return oldPrint();
+  // Reports previously without a signature receive one optional, clearly named manual block.
+  // Wali printing a report without a signature retains the existing layout.
+  let extra=null;
+  if(!signs.length&&profile?.role==='wali_santri')return oldPrint();
+  if(!signs.length){extra=ws14hManualFooter(document,root);signs.push(extra);}
+  const remove=()=>extra?.remove();if(extra)window.addEventListener('afterprint',remove,{once:true});
+  let mode;
+  try{mode=await ws14hPrint(document,root,meta,oldPrint,signs);}
+  catch(e){msg(e.message);}
+  finally{if(extra){if(!mode){window.removeEventListener('afterprint',remove);remove();}else setTimeout(()=>{window.removeEventListener('afterprint',remove);remove();},180000);}}
+ };
+ menus.push(['Verifikasi Dokumen','@ws14h_registry',['admin']]);
+ const prevShow=show;
+ show=(m,...args)=>m?.[1]==='@ws14h_registry'?ws14hRegistry():prevShow(m,...args);
+}
 
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
 {
