@@ -152,7 +152,7 @@ show=async function(m){
  btn('Bayar kegiatan',async()=>{const p=(await read('status_tagihan_kegiatan')).filter(r=>Number(r.sisa_tagihan)>0).map(r=>[String(r.tagihan_id),r.nama_santri+' | '+r.nama_kegiatan+' | Sisa '+rupiah(r.sisa_tagihan)]);if(!p.length)throw Error('Tidak ada tagihan belum lunas.');transaksi(m,'Pembayaran kegiatan','bayar_kegiatan',[['p_tagihan_id','Tagihan',p],uang(),tanggal()],true)});
  }
  if(s==='transaksi_kas'&&operasional){btn('Catat pemasukan / pengeluaran',async()=>transaksi(m,'Transaksi kas','catat_transaksi_kas',[tanggal(),['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(kategoriKasManualWS12C),r=>r.jenis+' | '+r.nama)],['p_keterangan','Keterangan','textarea'],uang()]));
- btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');const resmi=await query(db.from('transaksi_kas').select('*').eq('id',x.id).single());if(resmi.jenis==='pengeluaran')return cetakBuktiKeluarWS(resmi,m);const nomor=nomorBuktiResmiWS12C(resmi);$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:nomor,Tanggal:tanggal4b(resmi.tanggal),Jenis:resmi.jenis,Keterangan:resmi.keterangan,Nominal:rupiah(resmi.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});btn('Cetak Bukti Keluar',()=>pilihBuktiKeluarWS(m));}
+ btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');const resmi=await query(db.from('transaksi_kas').select('*').eq('id',x.id).single());if(resmi.jenis==='pengeluaran')return cetakBuktiKeluarWS(resmi,m);const nomor=nomorBuktiResmiWS12C(resmi);validasiNominalBuktiWS12C13(resmi);const waktu=waktuBuktiWS12C13(resmi);$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:nomor,Tanggal:tanggal4b(resmi.tanggal),Waktu:waktu,Jenis:resmi.jenis,Keterangan:resmi.keterangan,Nominal:rupiah(resmi.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});btn('Cetak Bukti Keluar',()=>pilihBuktiKeluarWS(m));}
  if(s==='ringkasan_kas'&&operasional)btn('Laporan kas bulanan',()=>bukaLaporanWS12C(m));
  if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',opts((await read('kitab')).filter(r=>r.aktif),r=>r.nama+' | Modal '+rupiah(r.harga_beli))],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
  if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
@@ -1489,33 +1489,63 @@ function tanggal4H(v){
   });
 }
 
-/* WS.05C.12A.3S — Bukti Keluar, memakai kop dan CSS cetak yang sudah ada. */
+/* WS.05C.12C.13 — keutuhan tampilan cetak dan identitas bukti. */
+function waktuBuktiWS12C13(r){
+  if(!r?.created_at||Number.isNaN(new Date(r.created_at).getTime()))throw Error('Waktu transaksi belum tersedia.');
+  return new Date(r.created_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB';
+}
+function barisBuktiWS12C13(label,value){
+  const baris=el('div');baris.className='baris4H';
+  const titik=el('span',':');titik.className='ws12c13-colon';titik.setAttribute('aria-hidden','true');
+  baris.append(el('span',label),titik,el('strong',value));
+  return baris;
+}
+function petugasBuktiWS12C13(r,actor,label){
+  const petugas=el('div');petugas.className='ttd4H';
+  const ruang=el('div');ruang.className='ws12c13-sign-space';
+  petugas.append(el('div',label),ruang,el('strong',
+    namaPetugas4F[r.petugas_id]||(String(actor.id)===String(r.petugas_id)?actor.nama_lengkap:null)||'Nama belum tersedia'));
+  return petugas;
+}
+function aktorBuktiWS12C13(actor){
+  return !!actor&&profile===actor&&actor.disetujui===true&&actor.keuangan===true;
+}
+function tampilBuktiWS12C13(isi,actor,m,judul){
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
+  $('heading').textContent=judul;$('tools').replaceChildren();$('content').replaceChildren(isi);
+  btn('Cetak / Simpan PDF',()=>{
+    if(!aktorBuktiWS12C13(actor)||!isi.isConnected||$('heading').textContent!==judul)throw Error('Bukti sudah tidak aktif. Buka kembali transaksi.');
+    window.print();
+  });
+  btn('Kembali',()=>show(m));
+}
+function validasiNominalBuktiWS12C13(r){
+  if(r.nominal==null||!Number.isSafeInteger(Number(r.nominal))||Number(r.nominal)<=0)throw Error('Nominal transaksi tidak valid.');
+  if(typeof r.tanggal!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.tanggal)||Number.isNaN(new Date(r.tanggal+'T00:00:00+07:00').getTime()))throw Error('Tanggal transaksi belum valid.');
+}
+/* Bukti Keluar memakai kop resmi dan sumber transaksi yang sama. */
 async function cetakBuktiKeluarWS(r,m){
   const actor=profile;
-  if(!actor?.disetujui||actor.keuangan!==true)throw Error('Akses ditolak.');
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(r?.jenis!=='pengeluaran'||!/^BK[0-9]{4,}$/.test(String(r.nomor_kwitansi||'')))throw Error('Nomor Bukti Keluar resmi belum tersedia atau tidak sesuai.');
-  if(!r.created_at||Number.isNaN(new Date(r.created_at).getTime()))throw Error('Waktu transaksi belum tersedia.');
-  if(!Number.isSafeInteger(Number(r.nominal))||Number(r.nominal)<=0)throw Error('Nominal pengeluaran tidak valid.');
+  validasiNominalBuktiWS12C13(r);
+  const waktu=waktuBuktiWS12C13(r);
   const [kategori,audit]=await Promise.all([
     query(db.from('kategori_kas').select('nama,jenis').eq('id',r.kategori_id).single()),
     query(db.from('riwayat_koreksi_keuangan').select('created_at').eq('transaksi_id',r.id).limit(1))
   ]);
-  if(profile!==actor||!profile?.disetujui||profile.keuangan!==true)throw Error('Akses ditolak.');
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(!kategori?.nama||kategori.jenis!=='pengeluaran')throw Error('Kategori pengeluaran tidak sesuai.');
-  const waktu=new Date(r.created_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB';
   const isi=el('div');isi.className='kwitansi4H';
   if(audit.length)isi.append(el('strong','BUKTI KELUAR HASIL KOREKSI — menggantikan cetakan sebelumnya'));
   for(const [label,value] of [
     ['Nomor bukti',r.nomor_kwitansi],['Tanggal',tanggal4H(r.tanggal)],['Waktu transaksi',waktu],
     ['Kategori',kategori.nama],['Keterangan',r.keterangan||'-'],['Jumlah pengeluaran',rupiah(r.nominal)]
   ]){
-    const baris=el('div');baris.className='baris4H';baris.append(el('span',label),el('strong',': '+value));isi.append(baris);
+    isi.append(barisBuktiWS12C13(label,value));
   }
-  const petugas=el('div');petugas.className='ttd4H';const ruang=el('div');ruang.style.height='70px';
-  petugas.append(el('div','Petugas Pengeluaran'),ruang,el('strong',namaPetugas4F[r.petugas_id]||(String(actor.id)===String(r.petugas_id)?actor.nama_lengkap:null)||'Nama belum tersedia'));
-  isi.append(petugas);
-  $('heading').textContent='BUKTI KELUAR';$('tools').replaceChildren();$('content').replaceChildren(isi);
-  btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));
+  isi.append(petugasBuktiWS12C13(r,actor,'Petugas Pengeluaran'));
+  tampilBuktiWS12C13(isi,actor,m,'BUKTI KELUAR');
 }
 async function pilihBuktiKeluarWS(m){
   if(!profile?.disetujui||profile.keuangan!==true)throw Error('Akses ditolak.');
@@ -1533,16 +1563,17 @@ function nomorBuktiResmiWS12C(r){
  return nomor;
 }
 async function cetakKwitansi4H(m,r,wajibKegiatan=false){
+  const actor=profile;
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(r?.jenis==='pengeluaran'){
     if(wajibKegiatan)throw Error('Jenis transaksi pembayaran tidak sesuai.');
     return cetakBuktiKeluarWS(r,m);
   }
-
+  if(r?.jenis!=='pemasukan')throw Error('Jenis transaksi pembayaran tidak sesuai.');
   const nomorResmi=nomorBuktiResmiWS12C(r);
-  $('heading').textContent='KWITANSI PEMBAYARAN';
-  $('content').replaceChildren();
-  $('tools').replaceChildren();
-
+  validasiNominalBuktiWS12C13(r);
+  const waktu=waktuBuktiWS12C13(r);
+  // Jangan mengganti tampilan sebelum semua data bukti lengkap dan tervalidasi.
   let namaSantri='-';
 
   if(r.santri_id){
@@ -1562,15 +1593,29 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   const data=[
     ['Nomor kwitansi',nomorResmi],
     ['Tanggal',tanggal4H(r.tanggal)],
+    ['Waktu transaksi',waktu],
     ['Nama santri',namaSantri],
     ['Pembayaran',r.keterangan||'-'],
     ['Jumlah',rupiah(r.nominal)]
   ];
 
   // WS.05C.11A: gunakan data kas resmi dan status tagihan terbaru.
-  const isSyah=wajibKegiatan==='syahriyah'||(wajibKegiatan!==true&&String(r.keterangan||'').trim().toLowerCase()==='pembayaran syahriyah');
-  const payment=await query(db.from(isSyah?'pembayaran_syahriyah':'pembayaran_kegiatan').select('tagihan_id').eq('transaksi_id',r.id).maybeSingle());
-  if((wajibKegiatan||isSyah)&&!payment)throw Error('Relasi pembayaran '+(isSyah?'Syahriyah':'kegiatan')+' belum tersedia.');
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
+  // Menu khusus hanya membuka relasi yang sesuai. Dari Buku Kas, lihat kedua
+  // relasi resmi, bukan teks keterangan yang dapat berubah ketika dikoreksi.
+  const relasi=t=>query(db.from(t).select('tagihan_id').eq('transaksi_id',r.id).maybeSingle());
+  let isSyah=wajibKegiatan==='syahriyah',payment;
+  if(wajibKegiatan===true||isSyah){
+    payment=await relasi(isSyah?'pembayaran_syahriyah':'pembayaran_kegiatan');
+    if(!payment)throw Error('Relasi pembayaran '+(isSyah?'Syahriyah':'kegiatan')+' belum tersedia.');
+  }else{
+    const [syah,kegiatan]=await Promise.all([relasi('pembayaran_syahriyah'),relasi('pembayaran_kegiatan')]);
+    if(syah&&kegiatan)throw Error('Relasi pembayaran ganda. Hubungi admin.');
+    isSyah=!!syah;payment=syah||kegiatan;
+    // Teks bukan dasar pemilihan jenis kuitansi; hanya tolak indikasi relasi hilang.
+    if(!payment&&String(r.keterangan||'').trim().toLowerCase()==='pembayaran syahriyah')throw Error('Relasi pembayaran Syahriyah belum tersedia.');
+  }
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(payment){
     let status,periode;
     if(isSyah){
@@ -1584,53 +1629,28 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
       status={tagihan:total,dibayar,sisa_tagihan:sisa,status:sisa===0?'Lunas':dibayar>0?'Cicilan':'Belum Bayar',nama_kegiatan:'Syahriyah'};
       periode=new Intl.DateTimeFormat('id-ID',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2026,bulan-1,1)))+' '+tahun;
     }else{
-      status=await query(db.from('status_tagihan_kegiatan').select('tagihan,dibayar,sisa_tagihan,status,nama_kegiatan').eq('tagihan_id',payment.tagihan_id).single());
+      const [tagihan,rekap]=await Promise.all([
+        query(db.from('tagihan_kegiatan').select('santri_id,nominal').eq('id',payment.tagihan_id).single()),
+        query(db.from('status_tagihan_kegiatan').select('tagihan,dibayar,sisa_tagihan,status,nama_kegiatan').eq('tagihan_id',payment.tagihan_id).single())
+      ]);
+      if(!tagihan||!rekap||String(tagihan.santri_id)!==String(r.santri_id))throw Error('Identitas santri pada tagihan tidak sesuai.');
+      const total=Number(tagihan.nominal),dibayar=Number(rekap.dibayar),sisa=Number(rekap.sisa_tagihan);
+      if([tagihan.nominal,rekap.tagihan,rekap.dibayar,rekap.sisa_tagihan].some(x=>x==null)||![total,dibayar,sisa].every(Number.isSafeInteger)||total<=0||dibayar<0||sisa<0||dibayar+sisa!==total||Number(rekap.tagihan)!==total)throw Error('Ringkasan tagihan kegiatan belum sesuai. Muat ulang kuitansi.');
+      status=rekap;
     }
-    if(!r.nomor_kwitansi)throw Error('Nomor kuitansi resmi belum tersedia.');
-    const waktu=r.created_at?new Date(r.created_at):null;
-    data.splice(2,0,['Waktu transaksi',waktu&&!Number.isNaN(waktu.getTime())?waktu.toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' WIB':'Tidak tersedia']);
+    if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
     data[data.length-2]=['Pembayaran',status.nama_kegiatan||r.keterangan||'-'];
     data[data.length-1]=['Jumlah diterima',rupiah(r.nominal)];
     if(isSyah)data.splice(data.length-1,0,['Periode',periode]);
     data.push(['Total tagihan',rupiah(status.tagihan)],['Total dibayar',rupiah(status.dibayar)],['Sisa tagihan',rupiah(status.sisa_tagihan)],['Status tagihan',status.status||'-']);
   }
-  data.forEach(([k,v])=>{
-    const baris=el('div');
-    baris.className='baris4H';
-    baris.append(
-      el('span',k),
-      el('strong',': '+v)
-    );
-    isi.append(baris);
-  });
-
-  const petugas=el('div');
-  petugas.className='ttd4H';
-
-  petugas.append(
-    el('div','Petugas Penerima')
-  );
-
-  const ruang=el('div');
-  ruang.style.height='70px';
-  petugas.append(ruang);
-
-  petugas.append(
-    el('strong',
-      namaPetugas4F[r.petugas_id]
-      ||'Nama belum tersedia')
-  );
-
+  data.forEach(([k,v])=>isi.append(barisBuktiWS12C13(k,v)));
   if(payment)isi.append(el('small','Total dibayar, sisa dan status menunjukkan kondisi tagihan saat kuitansi dibuka.'));
-  isi.append(petugas);
   const audit=await query(db.from('riwayat_koreksi_keuangan').select('created_at').eq('transaksi_id',r.id).limit(1));
+  if(!aktorBuktiWS12C13(actor))throw Error('Akses ditolak.');
   if(audit.length)isi.prepend(el('strong','KUITANSI HASIL KOREKSI — menggantikan cetakan sebelumnya'));
-  $('content').append(isi);
-
-  btn('Cetak / Simpan PDF',
-    ()=>window.print());
-
-  btn('Kembali',()=>show(m));
+  isi.append(petugasBuktiWS12C13(r,actor,'Petugas Penerima'));
+  tampilBuktiWS12C13(isi,actor,m,'KWITANSI PEMBAYARAN');
 }
 
 // WS.05C.12C.10: pilihan cetak ulang mengikuti relasi pembayaran, bukan nama kategori.
@@ -1717,30 +1737,43 @@ const style4H=document.createElement('style');
 
 style4H.textContent=`
 .kwitansi4H{
-  padding:12px;
-  line-height:1.8;
+  padding:12px;box-sizing:border-box;min-width:0;max-width:100%;
+  line-height:1.6;
 }
+.kwitansi4H > strong{display:block;overflow-wrap:anywhere;margin-bottom:12px}
+.kwitansi4H > small{display:block;margin:10px 0;color:#455d4f}
 .baris4H{
   display:grid;
-  grid-template-columns:130px 1fr;
-  gap:6px;
-  margin:8px 0;
+  grid-template-columns:minmax(0, min(38%, 160px)) 10px minmax(0,1fr);
+  column-gap:6px;align-items:start;
+  margin:8px 0;break-inside:avoid;page-break-inside:avoid;
 }
+.baris4H > *{min-width:0;overflow-wrap:anywhere}
+.baris4H .ws12c13-colon{text-align:center}
 .ttd4H{
-  margin:30px 0 15px auto;
-  width:240px;
-  max-width:100%;
-  text-align:center;
-  break-inside:avoid;
+  margin:22px 0 14px auto;
+  width:240px;max-width:100%;min-width:0;
+  text-align:center;overflow-wrap:anywhere;
+  break-inside:avoid;page-break-inside:avoid;
+}
+.ttd4H strong{display:block}
+.ws12c13-sign-space{height:70px}
+@media screen and (max-width:480px){
+  .kwitansi4H{padding:4px}
+  .baris4H{column-gap:4px;margin:7px 0}
+  .ttd4H{width:min(100%,220px)}
 }
 @media print{
   .kwitansi4H{
-    font-size:12pt;
-    padding:15px 0;
+    font-size:11pt;padding:4px 0;line-height:1.35;
   }
   .baris4H{
-    grid-template-columns:150px 1fr;
+    grid-template-columns:minmax(0,42mm) 3mm minmax(0,1fr);
+    column-gap:2mm;margin:4px 0;
   }
+  .kwitansi4H > small{font-size:9pt;color:#333;margin:6px 0}
+  .ttd4H{width:62mm;margin:12px 0 0 auto}
+  .ws12c13-sign-space{height:18mm}
   #content table{
     font-size:11pt;
   }
@@ -5705,7 +5738,12 @@ const cssLaporanWS12C=`
  #content .ws12c-report :is(th,td){border-color:#666}
  #content .ws12c-report .ws12c-num{white-space:normal!important}
  #content .ws12c-cards{break-inside:avoid;margin-bottom:6px}
- #content .ws12c-section{break-after:avoid}
+ #content .ws12c-section{break-after:avoid;page-break-after:avoid}
+ #content .ws12c-report thead{display:table-header-group}
+ #content .ws12c-report tfoot{display:table-row-group}
+ #content .ws12c-report tr{break-inside:avoid;page-break-inside:avoid}
+ #content .ws12c-sign{page-break-inside:avoid}
+ #content .ws12c-report .tabel-scroll-5a{display:contents!important;overflow:visible!important}
 }
 `;
 async function bukaLaporanWS12C(m,kitab=false){
