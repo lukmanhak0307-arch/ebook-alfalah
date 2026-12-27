@@ -5,10 +5,66 @@ const staff=['admin','pengajar'],ops=['admin','pengajar','bendahara'];
 const menus=[['Data Santri','santri',ops],['Data Kelas','kelas',ops],['Jadwal','jadwal_pembelajaran',['admin','pengajar','wali_santri']],['Absensi','laporan_absensi_harian',staff,'lihat_absensi_wali'],['Kartu Prestasi','laporan_kartu_prestasi',staff,'lihat_prestasi_wali'],['Nilai & Rapor','laporan_nilai_rapor',staff,'lihat_nilai_rapor_wali'],['Syahriyah','status_syahriyah',ops,'lihat_syahriyah_wali'],['Pembayaran Kegiatan','status_tagihan_kegiatan',ops,'lihat_tagihan_kegiatan_wali'],['Buku Kas','transaksi_kas',ops],['Ringkasan Kas','ringkasan_kas',ops],['Stok Kitab','laporan_stok_kitab',['admin']],['Penjualan Kitab','penjualan_kitab',['admin']],['Kas Kitab','ringkasan_kas_kitab',['admin']],['Informasi','papan_informasi',['*']],['Komunikasi','@lihat_pesan_pribadi',['*']],['Kelola Akun','profiles',['admin']]];
 async function query(q){const {data,error}=await q;if(error)throw Error(error.message);return data}
 const rpc=(n,v)=>query(db.rpc(n,v)), read=(n)=>query((n==='kitab'?db.from(n).select('*').order('kode',{ascending:true}):db.from(n).select('*')).limit(1000));
-function btn(t,fn,p=$('tools')){const b=el('button',t);b.type='button';b.onclick=async()=>{b.disabled=true;msg('');try{await fn()}catch(e){msg(e.message)}finally{b.disabled=false}};p.append(b);return b}
+/* WS.05C.12C.11 — cegah tumpang tindih pemuatan menu dan aksi. */
+const wsNav11=(()=>{
+  let depth=0,rendering=false,timer=null,status=null;
+  function indicator(){
+    if(!status){
+      status=el('div','Sedang memuat atau memproses. Mohon tunggu…');
+      status.id='wsNav11Status';status.className='noprint';status.hidden=true;
+      status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+      document.body.append(status);
+    }
+    return status;
+  }
+  function begin(){
+    depth++;
+    if(depth===1){
+      $('app').setAttribute('aria-busy','true');
+      timer=setTimeout(()=>{if(depth)indicator().hidden=false;},180);
+    }
+    let ended=false;
+    return ()=>{
+      if(ended)return;ended=true;depth--;
+      if(!depth){
+        clearTimeout(timer);timer=null;
+        $('app').removeAttribute('aria-busy');
+        if(status)status.hidden=true;
+      }
+    };
+  }
+  async function run(fn){
+    const end=begin();
+    try{return await fn();}finally{end();}
+  }
+  async function render(fn){
+    // Seluruh rantai show/start harus selesai sebelum render lain dimulai.
+    // Jangan antrekan klik lama atau membuka menu lain di tengah transaksi.
+    if(rendering)return;
+    rendering=true;
+    try{return await run(fn);}finally{rendering=false;}
+  }
+  function block(e){
+    // Dialog konfirmasi resmi dan unduhan di luar #app tetap bisa digunakan.
+    if(!depth||!e.target?.closest?.('#app,#login'))return;
+    e.preventDefault();e.stopImmediatePropagation();
+  }
+  document.addEventListener('click',block,true);
+  document.addEventListener('submit',block,true);
+  document.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')block(e);},true);
+  const css=el('style',`
+    #wsNav11Status{position:fixed;z-index:1000;top:12px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);box-sizing:border-box;background:#124f38;color:#fff;border:1px solid #d7e6d9;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:600;box-shadow:0 4px 14px #0002;pointer-events:none;text-align:center}
+    #wsNav11Status[hidden]{display:none!important}
+    #app[aria-busy="true"] :is(#menu,#ws03nav,#tools,#afBack052) button,#app[aria-busy="true"] #afBack052{cursor:wait}
+    @media print{#wsNav11Status{display:none!important}}
+  `);
+  document.head.append(css);
+  return {begin,run,render,busy:()=>depth>0};
+})();
+function btn(t,fn,p=$('tools')){const b=el('button',t);b.type='button';b.onclick=async()=>{if(wsNav11.busy())return;const end=wsNav11.begin();b.disabled=true;msg('');try{await fn()}catch(e){msg(e.message)}finally{b.disabled=false;end();}};p.append(b);return b}
 async function start(){const {data:{session}}=await db.auth.getSession();$('login').hidden=!!session;$('app').hidden=!session;if(!session)return;profile=await query(db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).single());profile.keuangan=false;profile.kepala=false;if(profile.disetujui){const a=await Promise.allSettled([rpc('akses_pengelola_keuangan',{}),rpc('akses_kepala_tpq',{})]);profile.keuangan=a[0].status==='fulfilled'&&a[0].value===true;profile.kepala=a[1].status==='fulfilled'&&a[1].value===true;} $('who').textContent=profile.nama_lengkap+' • '+profile.role+(profile.disetujui?'':' • Menunggu persetujuan');$('menu').replaceChildren();$('tools').replaceChildren();$('content').replaceChildren();$('heading').textContent='Beranda';for(const m of menus){if(['status_syahriyah','status_tagihan_kegiatan','transaksi_kas','ringkasan_kas'].includes(m[1])&&!profile.keuangan&&!(profile.role==='wali_santri'&&m[3]))continue;if(!profile.disetujui&&m[1]!=='jadwal_pembelajaran')continue;if(m[2].includes('*')||m[2].includes(profile.role)||(profile.role==='wali_santri'&&m[3]))btn(m[0],()=>show(m),$('menu'))}}
-$('loginform').onsubmit=async e=>{e.preventDefault();try{const id=$('identity').value.trim(),password=$('password').value;await query(db.auth.signInWithPassword(id.includes('@')?{email:id,password}:{phone:id.replace(/^0/,'+62'),password}));$('password').value='';msg('');await start()}catch(e){msg(e.message)}};
-$('logout').onclick=async()=>{try{await query(db.auth.signOut());profile=null;await start()}catch(e){msg(e.message)}};
+$('loginform').onsubmit=async e=>{e.preventDefault();if(wsNav11.busy())return;const end=wsNav11.begin();try{const id=$('identity').value.trim(),password=$('password').value;await query(db.auth.signInWithPassword(id.includes('@')?{email:id,password}:{phone:id.replace(/^0/,'+62'),password}));$('password').value='';msg('');await start()}catch(e){msg(e.message)}finally{end();}};
+$('logout').onclick=async()=>{if(wsNav11.busy())return;const end=wsNav11.begin();try{await query(db.auth.signOut());profile=null;await start()}catch(e){msg(e.message)}finally{end();}};
 function table(rows){$('content').replaceChildren();if(!rows?.length){$('content').textContent='Belum ada data.';return}const keys=Object.keys(rows[0]).filter(k=>!['request_id','created_at','foto_url'].includes(k)),t=el('table'),h=el('tr');keys.forEach(k=>h.append(el('th',k.replaceAll('_',' '))));t.append(h);for(const r of rows){const tr=el('tr');keys.forEach(k=>tr.append(el('td',r[k]==null?'—':typeof r[k]==='object'?JSON.stringify(r[k]):String(r[k]))));t.append(tr)}$('content').append(t)}
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
 const opts=(rows,label)=>rows.map(r=>[String(r.id),label(r)]);
@@ -16,7 +72,7 @@ const choices=async(n,label)=>opts(await read(n),label);
 let santri=()=>choices('santri',r=>r.nama_lengkap+' | '+r.nis),kelas=()=>choices('kelas',r=>'Kelas '+r.nama_kelas),semester=()=>choices('semester',r=>r.nama+' | '+tanggal4b(r.tanggal_mulai)),pelajaran=async()=>opts(await pelajaranAktifWS(),r=>r.nama);
 async function pelajaranAktifWS(){return query(db.from('mata_pelajaran').select('*').eq('aktif',true).order('urutan',{ascending:true}).order('id',{ascending:true}).limit(1000));}
 async function riwayat(){const [r,s,k,t]=await Promise.all(['riwayat_kelas_santri','santri','kelas','semester'].map(read));return opts(r,a=>(s.find(x=>x.id===a.santri_id)?.nama_lengkap||a.santri_id)+' | Kelas '+(k.find(x=>x.id===a.kelas_id)?.nama_kelas||a.kelas_id)+' | '+(t.find(x=>x.id===a.semester_id)?.nama||a.semester_id)+' '+(t.find(x=>x.id===a.semester_id)?.tanggal_mulai||''))}
-function form(m,title,fields,save,next=false){$('content').replaceChildren(el('h3',title));const f=el('form');for(const [key,label,type,initial,optional] of fields){const l=el('label',label);let i;if(Array.isArray(type)){i=el('select');const o=el('option','-- Pilih --');o.value='';i.append(o);for(const a of type){const p=el('option',Array.isArray(a)?a[1]:a);p.value=Array.isArray(a)?a[0]:a;i.append(p)}}else{i=el(type==='textarea'?'textarea':'input');if(type!=='textarea')i.type=type||'text';if(type==='number')i.step='any'}i.name=key;i.required=!optional;if(initial!=null)i.value=initial;l.append(i);f.append(l)}const b=el('button',next?'Lanjut':'Simpan');f.append(b);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{const v=Object.fromEntries(new FormData(f));for(const [k,l,t] of fields){if(v[k]==='')v[k]=null;else if(t==='number')v[k]=Number(v[k])}await save(v);if(!next){await show(m);msg('Berhasil disimpan.')}}catch(e){msg(e.message)}finally{b.disabled=false}};$('content').append(f);btn('Batal',()=>show(m),$('content'));f.scrollIntoView({block:'start'})}
+function form(m,title,fields,save,next=false){$('content').replaceChildren(el('h3',title));const f=el('form');for(const [key,label,type,initial,optional] of fields){const l=el('label',label);let i;if(Array.isArray(type)){i=el('select');const o=el('option','-- Pilih --');o.value='';i.append(o);for(const a of type){const p=el('option',Array.isArray(a)?a[1]:a);p.value=Array.isArray(a)?a[0]:a;i.append(p)}}else{i=el(type==='textarea'?'textarea':'input');if(type!=='textarea')i.type=type||'text';if(type==='number')i.step='any'}i.name=key;i.required=!optional;if(initial!=null)i.value=initial;l.append(i);f.append(l)}const b=el('button',next?'Lanjut':'Simpan');f.append(b);f.onsubmit=async e=>{e.preventDefault();if(b.disabled||wsNav11.busy())return;const end=wsNav11.begin();b.disabled=true;try{const v=Object.fromEntries(new FormData(f));for(const [k,l,t] of fields){if(v[k]==='')v[k]=null;else if(t==='number')v[k]=Number(v[k])}await save(v);if(!next){await show(m);msg('Berhasil disimpan.')}}catch(e){msg(e.message)}finally{b.disabled=false;end();}};$('content').append(f);btn('Batal',()=>show(m),$('content'));f.scrollIntoView({block:'start'})}
 const action=(m,title,n,fields,extra={})=>form(m,title,fields,v=>rpc(n,{...v,...extra}));
 function biodata(r={}){return [['nis','NIS','text',r.nis],['nama_lengkap','Nama lengkap','text',r.nama_lengkap],['tempat_lahir','Tempat lahir','text',r.tempat_lahir,true],['tanggal_lahir','Tanggal lahir','date',r.tanggal_lahir,true],['nama_ayah','Nama ayah','text',r.nama_ayah,true],['nama_ibu','Nama ibu','text',r.nama_ibu,true],['alamat','Alamat','textarea',r.alamat,true],['no_hp_wali','Nomor HP wali','tel',r.no_hp_wali,true],['tahun_masuk','Tahun masuk','number',r.tahun_masuk,true]]}
 async function show(m){msg('');$('heading').textContent=m[0];$('tools').replaceChildren();$('content').textContent='Memuat...';const source=profile.role==='wali_santri'&&m[3]?'@'+m[3]:m[1];try{const rows=await(source.startsWith('@')?rpc(source.slice(1)):read(source));if(source==='jadwal_pembelajaran'){
@@ -730,11 +786,13 @@ show=async function(m){
         ==='Pilih jadwal kelas'){
 
         b.onclick=async()=>{
+          if(wsNav11.busy())return;
+          const end=wsNav11.begin();
           try{
             await jadwal4E(m);
           }catch(e){
             msg(e.message);
-          }
+          }finally{end();}
         };
       }
     }
@@ -3367,7 +3425,8 @@ show = async function(m){
     if(nama==='Inventaris kelas'){
 
       b.onclick=async()=>{
-
+        if(wsNav11.busy())return;
+        const end=wsNav11.begin();
         b.disabled=true;
 
         try{
@@ -3397,6 +3456,7 @@ show = async function(m){
           msg(e.message);
         }finally{
           b.disabled=false;
+          end();
         }
       };
     }
@@ -4289,7 +4349,8 @@ show=async function(m){
         return;
 
       b.onclick=async()=>{
-
+        if(wsNav11.busy())return;
+        const end=wsNav11.begin();
         b.disabled=true;
 
         try{
@@ -4329,6 +4390,7 @@ show=async function(m){
           msg(e.message);
         }finally{
           b.disabled=false;
+          end();
         }
       };
     });
@@ -4656,7 +4718,7 @@ window.keluaranDokumen6h=keluaranSurat6c3;
 async function preview(r){const [p,s]=await Promise.all([get('pengaturan_tpq',1),get('pengaturan_surat',1)]);page('Pratinjau Surat');const kop=r.identitas_kop||p;const area=$('content');const paper=el('article');paper.className='surat6c';const header=el('div');header.className='kop6c';header.append(...window.isiKopAlfalah(kop));const meta=el('div');meta.className='meta6c5';for(const [label,value] of [['Nomor',r.nomor_surat||'Belum diterbitkan'],['Lampiran',r.lampiran||'-'],['Perihal',r.perihal]]){const row=el('div');row.className='baris6c4';row.append(el('span',label),el('span',':'),el('span',value));meta.append(row);}paper.append(header);if(r.status==='dibatalkan'){const mark=el('div','DIBATALKAN');mark.className='batal6l4';paper.append(mark,el('p','Alasan pembatalan: '+(r.alasan_pembatalan||'—')));}paper.append(meta);if(r.tujuan)paper.append(el('p','Kepada Yth. '+r.tujuan));if(r.alamat_tujuan)paper.append(el('p',r.alamat_tujuan));paper.append(isiSurat6c4(r.isi_surat));const sign=el('div');sign.className='sign6c';sign.append(el('div',(r.tempat_terbit||s.tempat_terbit||'')+', '+tanggal4b(r.tanggal_surat)),el('div',r.jabatan_penandatangan||s.jabatan_penandatangan||'Kepala TPQ'),el('div',r.nama_penandatangan||s.nama_penandatangan||p.nama_kepala_tpq||'........................'));paper.append(sign);area.append(paper);if(r.status==='draft'){btn('Edit draf',()=>draft(r));btn('Terbitkan surat',async()=>{if(/\[[^\]\n]+\]/.test(r.isi_surat||'')){msg('Lengkapi bagian dalam tanda kurung siku sebelum menerbitkan surat.');return;}if(!confirm('Terbitkan surat dan ambil nomor resmi? Surat tidak dapat diedit setelah terbit.'))return;await rpc('terbitkan_surat',{p_surat_id:r.id});await preview(await get('surat_keluar',r.id));});}else if(r.status==='diterbitkan'){btn('Arsipkan surat',async()=>{if(!confirm('Arsipkan surat ini?'))return;await rpc('arsipkan_surat_6c',{p_id:r.id});await open('Arsip Surat');});}if(['diterbitkan','diarsipkan'].includes(r.status)&&r.nomor_surat)btn('Batalkan surat',async()=>{const alasan=prompt('Alasan pembatalan surat (wajib):');if(alasan===null)return;if(!alasan.trim())throw Error('Alasan wajib diisi.');if(!confirm('Batalkan surat secara permanen? Nomor surat tetap tersimpan.'))return;await rpc('batalkan_surat_6l4',{p_id:r.id,p_alasan:alasan.trim()});await preview(await get('surat_keluar',r.id));});if(['diterbitkan','diarsipkan','dibatalkan'].includes(r.status)&&r.nomor_surat)keluaranSurat6c3(paper,r);back('Surat Keluar');}
 async function settings(){const r=await get('pengaturan_surat',1);editor('Pengaturan nomor surat',[field('kode_lembaga','Kode lembaga','text',r.kode_lembaga,false),field('format_nomor','Format nomor (token nomor, kode, lembaga, bulan, tahun)','text',r.format_nomor,false),field('tempat_terbit','Tempat terbit','text',r.tempat_terbit,false),field('nama_penandatangan','Nama penandatangan','text',r.nama_penandatangan),field('jabatan_penandatangan','Jabatan','text',r.jabatan_penandatangan,false)],async v=>{if(!v.format_nomor.includes('{nomor}')||!v.format_nomor.includes('{tahun}')||/\{(?!nomor\}|kode\}|lembaga\}|bulan\}|tahun\})/.test(v.format_nomor))throw Error('Format wajib memuat {nomor} dan {tahun}, gunakan token yang tersedia.');await save('pengaturan_surat',r,v);await open('Template Surat')},'Template Surat');}
 async function open(n){page(n);const token=serial;btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));if(n==='Buat Surat'){const rows=(await read('template_surat')).filter(r=>r.aktif);if(token!==serial||$('heading').textContent!==n)return;for(const r of rows)btn(r.nama,()=>draft({},r),$('content'));btn('Surat tanpa template',()=>draft(),$('content'));return;}btn('Muat ulang',()=>open(n));if(n==='Template Surat'){btn('Pengaturan nomor surat',settings);const rows=await read('template_surat');if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['kode','Kode'],['nama','Nama'],['judul','Judul'],['aktif','Aktif']],(r,p)=>btn('Edit',()=>editor('Edit template',[field('nama','Nama','text',r.nama,false),field('judul','Judul','text',r.judul,false),field('isi_template','Isi template','textarea',r.isi_template),field('aktif','Aktif',[['true','Ya'],['false','Tidak']],String(r.aktif),false)],async v=>{v.aktif=v.aktif==='true';await save('template_surat',r,v);await open(n)},n),p));return;}if(n==='Surat Masuk'){btn('Catat surat masuk',()=>incoming());const rows=await query(db.from('surat_masuk').select('*').order('id',{ascending:false}).limit(1000));if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_agenda','Agenda'],['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Detail / Edit',()=>incoming(r),p));return;}if(n==='Surat Keluar')btn('Buat surat',()=>open('Buat Surat'));let q=db.from('surat_keluar').select('*').order('id',{ascending:false}).limit(1000);if(n==='Arsip Surat')q=q.in('status',['diarsipkan','dibatalkan']);const rows=await query(q);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_surat','Nomor'],['tanggal_surat','Tanggal'],['tujuan','Tujuan'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Buka',()=>preview(r),p));if(n==='Arsip Surat'){const masuk=await query(db.from('surat_masuk').select('*').eq('status','diarsipkan').limit(1000));if(token!==serial||$('heading').textContent!==n)return;$('content').append(el('h3','Arsip surat masuk'));listing(masuk,[['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal']],(r,p)=>btn('Buka',()=>incoming(r),p));}}
-$('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!names.includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');open(b.dataset.menu6b).catch(e=>msg(e.message));},true);
+$('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!names.includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>open(b.dataset.menu6b)).catch(e=>msg(e.message));},true);
 function version(){const p=$('actions').querySelector('p');if(p&&p.textContent.includes('Paket 6B'))p.textContent='EBOOK ALFALAH • FINAL 1.0';}new MutationObserver(version).observe($('actions'),{childList:true,subtree:true,characterData:true});version();
 document.head.append(el('style','.aksi6l4 button{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:max-content}.meta6c5 .baris6c4 span:first-child{white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:5em}.batal6l4{color:#a00000;font-weight:bold;text-align:center;font-size:22px}.surat6c{background:white;color:#111;padding:20px;max-width:794px;margin:auto;font:16px/1.6 Georgia,serif;overflow-wrap:anywhere}.kop6c{display:flex;align-items:center;justify-content:space-between;gap:15px;width:100%;padding:0 0 10px;margin-bottom:18px;border-bottom:4px double #075525;box-sizing:border-box;font-family:system-ui,sans-serif}.kop6c img{width:85px;height:auto;flex-shrink:0}.kop6c div{flex:1;text-align:right;font-size:11pt;line-height:1.4;color:#222}.kop6c b{font-size:14pt;color:#075525}.kop6c strong{font-size:11pt;color:#075525}@media screen and (max-width:600px){.kop6c{gap:8px}.kop6c img{width:55px}.kop6c div,.kop6c strong{font-size:10px}.kop6c b{font-size:12px}}.surat6c h3{text-align:center}.isi6c{white-space:pre-wrap;margin:24px 0}.rincian6c4{display:table;font-weight:bold;max-width:100%;white-space:normal}.baris6c4{display:table-row}.baris6c4 span{display:table-cell;vertical-align:top}.baris6c4 span:first-child{padding-right:8px;white-space:nowrap}.baris6c4 span:nth-child(2){padding-right:8px}.meta6c5{display:table;max-width:100%;line-height:1.45;margin-bottom:12px}.teks6c4{min-height:1.6em;text-align:justify;text-align-last:left;white-space:normal}.sign6c{text-align:center;margin-left:auto;width:250px;max-width:100%}.sign6c div:last-child{margin-top:60px;font-weight:bold}'));
 })();
@@ -4863,7 +4925,7 @@ document.head.append(el('style','.aksi6l4 button{white-space:nowrap;overflow-wra
 
  async function list(){page('Data Calon Santri');btn('Pendaftaran baru',form);btn('Muat ulang',list);const [rows,years,classes]=await Promise.all([query(db.from('pendaftaran_santri').select('id,nomor_pendaftaran,tanggal_pendaftaran,nama_lengkap,status,tahun_ajaran_id,kelas_id').order('id',{ascending:false}).limit(1000)),read('tahun_ajaran'),read('kelas')]);if(!allowed()||$('heading').textContent!=='Data Calon Santri')return;const area=$('content'),filters=el('div'),results=el('div');filters.className='psb-filters';function control(label,options){const l=el('label',label),i=el(options?'select':'input');if(options){i.append(new Option('Semua',''));for(const [v,t] of options)i.append(new Option(t,v));}else{i.type='search';i.placeholder='Nama atau nomor pendaftaran';}l.append(i);filters.append(l);return i;}const search=control('Cari calon santri'),year=control('Tahun ajaran',years.map(r=>[r.id,r.nama])),cls=control('Kelas',sortedClasses(classes).map(r=>[r.id,'Kelas '+r.nama_kelas])),status=control('Status',['pendaftar','diverifikasi','diterima','ditolak','mengundurkan_diri'].map(v=>[v,v.replaceAll('_',' ')]));area.append(filters,results);function render(){results.replaceChildren();const q=search.value.trim().toLowerCase();const found=rows.filter(r=>(!q||[r.nama_lengkap,r.nomor_pendaftaran].some(v=>String(v??'').toLowerCase().includes(q)))&&(!year.value||String(r.tahun_ajaran_id)===year.value)&&(!cls.value||String(r.kelas_id)===cls.value)&&(!status.value||r.status===status.value));results.append(el('p',found.length+' calon santri'+(rows.length===1000?' (maksimal 1000 data dimuat)':'')));if(!found.length)results.append(el('p','Tidak ada data yang cocok.'));for(const r of found){const card=el('div');card.className='psb-card';card.append(el('h3',r.nama_lengkap),el('p',r.nomor_pendaftaran+' • '+r.tanggal_pendaftaran),el('p','Status: '+r.status+' | Kelas: '+(classes.find(x=>String(x.id)===String(r.kelas_id))?.nama_kelas??'—')));const actions=el('div');actions.className='psb-buttons';btn('Detail',()=>detail(r.id),actions);btn('Rincian Tagihan',()=>tagihan(r.id),actions);if(['pendaftar','diverifikasi'].includes(r.status))btn('Edit',async()=>{const full=await query(db.from('pendaftaran_santri').select('*').eq('id',r.id).single());if(!['pendaftar','diverifikasi'].includes(full.status))throw Error('Data tidak dapat diedit pada status ini.');await form(full);},actions);card.append(actions);results.append(card);}}search.oninput=render;year.onchange=cls.onchange=status.onchange=render;render();}
  document.head.append(el('style','.psb-card{border:1px solid #cbd9ce;border-radius:12px;padding:12px;margin:12px 0;overflow-wrap:anywhere}.psb-card h3,.psb-card p{margin:6px 0}.psb-buttons{display:flex;flex-wrap:wrap;gap:8px}.psb-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}.psb-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;overflow-wrap:anywhere}.psb-detail dt{font-weight:bold}.psb-detail dd{margin:0;white-space:pre-wrap}'));
- $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!['Formulir Pendaftaran','Data Calon Santri'].includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');(b.dataset.menu6b==='Formulir Pendaftaran'?form():list()).catch(e=>msg(e.message));},true);
+ $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!['Formulir Pendaftaran','Data Calon Santri'].includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>b.dataset.menu6b==='Formulir Pendaftaran'?form():list()).catch(e=>msg(e.message));},true);
 })();
 
 /* PAKET 6E.2C.1 — Pengaturan tarif PSB */
@@ -4890,7 +4952,7 @@ document.head.append(el('style','.aksi6l4 button{white-space:nowrap;overflow-wra
   add.onsubmit=async e=>{e.preventDefault();if(!allowed()||addSave.disabled||save.disabled||!add.reportValidity())return;const nama=name.value.trim();if(!nama){msg('Nama biaya wajib diisi');return;}if(fields.some(x=>x.n.value.trim()!==x.r.nama||Number(x.i.value)!==Number(x.r.nominal)||(x.s.value==='true')!==x.r.aktif)){msg('Simpan perubahan tarif terlebih dahulu.');return;}addSave.disabled=true;save.disabled=true;try{await rpc('tambah_jenis_biaya_psb',{p_nama:nama,p_nominal:Number(amount.value),p_aktif:status.value==='true'});msg('Jenis biaya berhasil ditambahkan.');if(token===serial&&$('heading').textContent===title)await open();}catch(err){msg(err.message);}finally{addSave.disabled=false;save.disabled=false;}};
   f.onsubmit=async e=>{e.preventDefault();if(!allowed()||save.disabled||!f.reportValidity())return;const names=fields.map(x=>x.n.value.trim().toLowerCase());if(names.some(n=>!n)||new Set(names).size!==names.length){msg('Nama biaya wajib diisi dan tidak boleh sama.');return;}const changes=fields.filter(x=>x.n.value.trim()!==x.r.nama||Number(x.i.value)!==Number(x.r.nominal)||(x.s.value==='true')!==x.r.aktif);if(!changes.length){msg('Tidak ada perubahan.');return;}if(!confirm('Simpan tarif untuk pendaftaran baru?'))return;save.disabled=true;for(const x of fields){x.i.disabled=true;x.s.disabled=true;x.n.disabled=true;addSave.disabled=true;}let done=0;try{for(const x of changes){if(!allowed())throw Error('Akses ditolak');const v={nominal:Number(x.i.value),aktif:x.s.value==='true'};if(x.r.kode.startsWith('LAIN_'))v.nama=x.n.value.trim();await query(db.from('pengaturan_biaya_pendaftaran').update(v).eq('id',x.r.id).eq('nama',x.r.nama).eq('nominal',x.r.nominal).eq('aktif',x.r.aktif).select('id').single());Object.assign(x.r,v);done++;}msg('Pengaturan biaya berhasil disimpan.');}catch(err){msg('Tersimpan '+done+' dari '+changes.length+' perubahan. '+err.message+' — muat ulang sebelum mencoba lagi.');}finally{save.disabled=false;for(const x of fields){x.i.disabled=false;x.s.disabled=false;x.n.disabled=false;addSave.disabled=false;}}};
  }
- $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||b.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');open().catch(e=>msg(e.message));},true);
+ $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||b.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>open()).catch(e=>msg(e.message));},true);
 })();
 
 document.head.append(el('style','.foto6h{margin:10px 0 10px auto;width:30mm;height:40mm;border:1px solid #555;display:flex;align-items:center;justify-content:center}.judul6h{text-align:center}.surat6c .meta6c5 span:first-child{white-space:normal}'));
@@ -4939,7 +5001,7 @@ async function cetakBiodata6H5(r,foto){
   filters.oninput=render;filters.onchange=render;render();
   btn('Cetak / Simpan PDF',async()=>{if(!allowed()||profile!==owner)return;const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');try{const p=await pengaturan4E();if(!allowed()||profile!==owner){w.close();return;}const d=w.document;d.open();d.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Pendaftaran</title><style>@page{size:A4 landscape;margin:12mm}body{font:11pt Arial;color:#111}header{display:flex;align-items:center;justify-content:space-between;text-align:right;border-bottom:4px double #075525;padding-bottom:8px}header img{width:75px;height:75px;object-fit:contain}h2{text-align:center}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:6px;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}</style></head><body></body></html>');d.close();const h=d.createElement('header');for(const n of isiKopAlfalah(p)){if(n.tagName==='IMG')n.src=new URL('logo.png',location.href).href;h.append(d.importNode(n,true));}d.body.append(h);const heading=d.createElement('h2');heading.textContent='REKAP PENDAFTARAN SANTRI BARU';d.body.append(heading);const info=d.createElement('p');info.textContent='Tahun ajaran: '+year.selectedOptions[0].text+' | Pendaftaran: '+reg.selectedOptions[0].text+' | Pembayaran: '+pay.selectedOptions[0].text+' | '+tanggal4b(today());d.body.append(info,d.importNode(report,true));await Promise.all(Array.from(d.images).map(i=>i.decode().catch(()=>{})));w.focus();w.print();}catch(e){w.close();throw e;}});
  }
- $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(b?.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');open().catch(e=>msg(e.message));},true);
+ $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(b?.dataset.menu6b!==title)return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>open()).catch(e=>msg(e.message));},true);
  document.head.append(el('style','.final-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px}.final-filter input,.final-filter select{width:100%;min-width:0;box-sizing:border-box} @media print{.final-filter{display:none!important}}'));
 })();
 
@@ -5743,6 +5805,12 @@ document.head.append(el('style',cssLaporanWS12C));
  };
 }
 
+// WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
+{
+  const showSebelumWS12C11=show,startSebelumWS12C11=start;
+  show=(...args)=>wsNav11.render(()=>showSebelumWS12C11(...args));
+  start=(...args)=>wsNav11.render(()=>startSebelumWS12C11(...args));
+}
 start().catch(e=>msg(e.message));
 
 function alfalahConfirm(message){return new Promise(resolve=>{const d=el('dialog');d.className='af-confirm-57';const title=el('h3','Ebook Alfalah'),p=el('p',message),row=el('div');row.className='af-confirm-actions';const cancel=el('button','Batal'),ok=el('button','Simpan');cancel.type=ok.type='button';row.append(cancel,ok);d.append(title,p,row);document.body.append(d);let done=false;const finish=v=>{if(done)return;done=true;d.close();d.remove();resolve(v)};cancel.onclick=()=>finish(false);ok.onclick=()=>finish(true);d.addEventListener('cancel',e=>{e.preventDefault();finish(false)});d.showModal();cancel.focus();});}
