@@ -1575,38 +1575,64 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   btn('Kembali',()=>show(m));
 }
 
+// WS.05C.12C.10: pilihan cetak ulang mengikuti relasi pembayaran, bukan nama kategori.
+function modulKwitansiWS12C10(m){
+  if(m?.[1]==='status_syahriyah')return {tabel:'pembayaran_syahriyah',nama:'Syahriyah',mode:'syahriyah'};
+  if(m?.[1]==='status_tagihan_kegiatan')return {tabel:'pembayaran_kegiatan',nama:'Kegiatan',mode:true};
+  return null; // Buku Kas tetap menampilkan seluruh pemasukan.
+}
+async function daftarKwitansiModulWS12C10(modul,aktif){
+  const ids=new Set(),halaman=500;
+  for(let offset=0;;offset+=halaman){
+    if(!aktif())throw Error('Akses ditolak.');
+    const rows=await query(db.from(modul.tabel).select('transaksi_id')
+      .order('id',{ascending:false}).range(offset,offset+halaman-1));
+    if(!Array.isArray(rows))throw Error('Riwayat pembayaran tidak tersedia.');
+    for(const p of rows){
+      if(p.transaksi_id==null)throw Error('Relasi pembayaran belum lengkap.');
+      ids.add(String(p.transaksi_id));
+    }
+    if(rows.length<halaman)break;
+  }
+  const daftar=[...ids],hasil=[];
+  for(let i=0;i<daftar.length;i+=100){
+    if(!aktif())throw Error('Akses ditolak.');
+    const batch=daftar.slice(i,i+100);
+    const rows=await query(db.from('transaksi_kas').select('id,nomor_kwitansi,keterangan,nominal,jenis')
+      .in('id',batch).eq('jenis','pemasukan'));
+    if(!Array.isArray(rows)||rows.length!==batch.length||
+       new Set(rows.map(r=>String(r.id))).size!==batch.length||
+       rows.some(r=>!batch.includes(String(r.id))||r.jenis!=='pemasukan'))
+      throw Error('Riwayat pembayaran belum sesuai dengan kas. Muat ulang.');
+    for(const r of rows)nomorBuktiResmiWS12C(r);
+    hasil.push(...rows);
+  }
+  if(!aktif())throw Error('Akses ditolak.');
+  return hasil.sort((a,b)=>b.nomor_kwitansi.localeCompare(a.nomor_kwitansi,'id'));
+}
 async function pilihKwitansi4H(m){
-
-  const data=await query(
-    db.from('transaksi_kas')
-    .select('*')
-    .eq('jenis','pemasukan')
-    .not('nomor_kwitansi','is',null)
-    .order('nomor_kwitansi',{
-      ascending:false
-    })
-    .limit(1000)
+  const actor=profile;
+  const aktif=()=>profile===actor&&actor?.disetujui===true&&actor?.keuangan===true;
+  if(!aktif())throw Error('Akses ditolak.');
+  const modul=modulKwitansiWS12C10(m);
+  const data=modul?await daftarKwitansiModulWS12C10(modul,aktif):await query(
+    db.from('transaksi_kas').select('*').eq('jenis','pemasukan')
+    .not('nomor_kwitansi','is',null).order('nomor_kwitansi',{ascending:false}).limit(1000)
   );
-
-  if(!data.length)
-    throw new Error('Belum ada kwitansi');
-
-  form(m,'Pilih kwitansi pembayaran',[
-    ['id','Nomor kwitansi',
-      opts(data,r=>
-        r.nomor_kwitansi+' | '+
-        r.keterangan+' | '+
-        rupiah(r.nominal))]
+  if(!aktif())throw Error('Akses ditolak.');
+  if(!data.length)throw Error(modul?'Belum ada kuitansi '+modul.nama+'.':'Belum ada kwitansi');
+  form(m,'Pilih kwitansi '+(modul?modul.nama:'pembayaran'),[
+    ['id','Nomor kwitansi',opts(data,r=>
+      nomorBuktiResmiWS12C(r)+' | '+(r.keterangan||'-')+' | '+rupiah(r.nominal))]
   ],async v=>{
-
-    const r=data.find(x=>
-      String(x.id)===String(v.id));
-
-    if(!r)
-      throw new Error('Kwitansi tidak ditemukan');
-
-    await cetakKwitansi4H(m,await query(db.from('transaksi_kas').select('*').eq('id',r.id).single()));
-
+    if(!aktif())throw Error('Akses ditolak.');
+    const r=data.find(x=>String(x.id)===String(v.id));
+    if(!r)throw Error('Kwitansi tidak ditemukan');
+    const resmi=await query(db.from('transaksi_kas').select('*').eq('id',r.id).single());
+    if(!aktif())throw Error('Akses ditolak.');
+    if(resmi?.jenis!=='pemasukan')throw Error('Jenis transaksi pembayaran tidak sesuai.');
+    // Renderer memeriksa kembali relasi pembayaran dan status tagihan terbaru.
+    await cetakKwitansi4H(m,resmi,modul?modul.mode:false);
   },true);
 }
 
