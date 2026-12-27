@@ -2240,6 +2240,10 @@ async function input4J(m){
           throw Error('Urutan ayat tidak valid.');
       }
 
+      const kalender=await rpc('status_kalender_14f',{p_tanggal:data.p_tanggal,p_kelas_id:Number(riwayatAktif.kelas_id)});
+      if(typeof kalender?.tutup_prestasi!=='boolean')throw Error('Status kalender belum dapat diverifikasi.');
+      if(kalender.tutup_prestasi)throw Error('Tanggal ditutup kalender TPQ: '+(kalender.judul||[]).join(' • '));
+
       const jumlah=await rpc(
         'simpan_prestasi_4j',data
       );
@@ -5143,7 +5147,7 @@ async function cetakBiodata6H5(r,foto){
  const oldStart=start, oldShow=show;
  let turn=0;
  const allowed=()=>profile?.role==='wali_santri'&&profile.disetujui===true&&!$('app').hidden;
- const icons={'Jadwal':'📅','Absensi':'📋','Kartu Prestasi':'📖','Capaian Bacaan Al-Qur’an':'📈','Nilai & Rapor':'🎓','Syahriyah':'💳','Pembayaran Kegiatan':'🧾','Informasi':'📢','Komunikasi':'💬','Etalase Kitab':'📚'};
+ const icons={'Jadwal':'📅','Kalender Pendidikan':'🗓️','Absensi':'📋','Kartu Prestasi':'📖','Capaian Bacaan Al-Qur’an':'📈','Nilai & Rapor':'🎓','Syahriyah':'💳','Pembayaran Kegiatan':'🧾','Informasi':'📢','Komunikasi':'💬','Etalase Kitab':'📚'};
  function node(tag,cls,text){const n=el(tag,text);n.className=cls;return n;}
  function homeButton(){const b=btn('← Beranda wali',home);b.classList.add('ws-home-button');}
  async function home(){
@@ -5274,7 +5278,10 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
   for(const [label,input] of [['Kelas',sel],['Tanggal',date]]){const l=el('label',label);l.append(input);area.append(l);}
   const controls=el('div'),result=el('div');area.append(controls,result);let seq=0;
   async function load(){const token=++seq;result.replaceChildren(el('p','Memuat rekap…'));if(!date.value||date.value>today()){result.textContent='Pilih tanggal yang valid.';return;}
-   try{const data=owner.role==='wali_santri'?await rpc('lihat_absensi_bersama',{p_kelas_id:Number(sel.value),p_tanggal:date.value}):await staffSummary(sel.value,date.value);if(!valid()||token!==seq)return;result.replaceChildren();if(!Array.isArray(data)||!data.length){result.textContent='Belum ada data rekap untuk tanggal ini.';return;}
+   try{const kalender=await rpc('status_kalender_14f',{p_tanggal:date.value,p_kelas_id:Number(sel.value)});if(!valid()||token!==seq)return;
+   if(typeof kalender?.tutup_absensi!=='boolean')throw Error('Status kalender belum dapat diverifikasi.');
+   if(kalender.tutup_absensi){result.replaceChildren(el('h3','Absensi ditutup menurut kalender TPQ'),el('p',(kalender.judul||[]).join(' • ')),el('p','Hari ini tidak dihitung sebagai Alfa atau Belum Diabsen.'));return;}
+   const data=owner.role==='wali_santri'?await rpc('lihat_absensi_bersama',{p_kelas_id:Number(sel.value),p_tanggal:date.value}):await staffSummary(sel.value,date.value);if(!valid()||token!==seq)return;result.replaceChildren();if(!Array.isArray(data)||!data.length){result.textContent='Belum ada data rekap untuk tanggal ini.';return;}
    const groups=[['Hadir',['h','hadir'],'#17643a','#e5f3e7'],['Sakit',['s','sakit'],'#805500','#fff1cf'],['Izin',['i','izin'],'#245b91','#e5edf9'],['Alfa',['a','alfa','alpa'],'#a32626','#fce7e7'],['Belum Diabsen',['belum diabsen','belum_diabsen','belum','b','belum absen','belum_absen'],'#53685b','#eef1ee']];
    const grid=el('div');grid.className='ws-attendance-grid';const seen=new Set();for(const [label,keys,color,bg] of groups){const matches=data.filter(r=>keys.includes(String(r.status??'').trim().toLowerCase()));matches.forEach(r=>seen.add(r));const card=el('div');card.style.cssText='background:'+bg+';color:'+color;card.append(el('strong',String(matches.reduce((n,r)=>n+Number(r.jumlah),0))),el('span',label));grid.append(card);}result.append(grid);for(const r of data.filter(r=>!seen.has(r)))result.append(el('p',String(r.status??'Status belum dikenal')+': '+String(r.jumlah)));result.append(el('p','Rekap kelas • '+tanggal4b(date.value)+'. Rekap berdasarkan daftar santri aktif saat ini.')); 
    }catch(e){if(valid()&&token===seq)result.textContent='Rekap gagal dimuat: '+e.message;}}
@@ -5324,7 +5331,7 @@ document.head.append(el("style",`@media screen and (max-width:600px){#content ta
    try{let rows;if(wali){rows=(await rpc('lihat_absensi_wali')).filter(r=>String(r.santri_id)===id&&r.tanggal>=a&&r.tanggal<=b);}else{const history=await readRowsWS14C('riwayat_kelas_santri','id',q=>q.eq('santri_id',id));rows=history.length?await readInWS14C('absensi_santri','id,tanggal,status,keterangan,riwayat_kelas_id','riwayat_kelas_id',history.map(r=>r.id),q=>q.gte('tanggal',a).lte('tanggal',b),[['id',false]]):[];}
    if(!valid()||token!==seq)return;result.replaceChildren(el('h3',sel.selectedOptions[0].text),el('p',tanggal4b(a)+' – '+tanggal4b(b)));const days=new Map();for(const r of rows){if(!days.has(r.tanggal))days.set(r.tanggal,r);else{result.append(el('p','Ada catatan ganda pada tanggal yang sama. Periksa data absensi sebelum menggunakan grafik.'));return;}}rows=[...days.values()].sort((x,y)=>y.tanggal.localeCompare(x.tanggal));if(!rows.length){result.append(el('p','Belum ada data absensi pada periode ini.'));return;}
    const counts={H:0,S:0,I:0,A:0};let unknown=0;for(const r of rows){const k=code(r.status);if(Object.hasOwn(counts,k))counts[k]++;else unknown++;}
-   if(graph){const total=Object.values(counts).reduce((x,y)=>x+y,0);if(unknown){result.append(el('p','Ada status tidak dikenal; grafik tidak dihitung.'));return;}const pct=100*counts.H/total;const headline=el('h2',pct.toLocaleString('id-ID',{maximumFractionDigits:1})+'% Hadir');headline.style.color=pct>=90?'#075b38':pct>50?'#805500':'#a32626';result.append(headline,el('p','Dari '+total+' hari tercatat. Hari tanpa absensi tidak dihitung.'));const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 245');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafik persentase kehadiran');const draw=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;svg.append(n);};for(const n of [0,25,50,75,100]){const y=190-n*1.6;draw('line',{x1:40,x2:334,y1:y,y2:y,stroke:'#dce4dd'});draw('text',{x:35,y:y+4,'text-anchor':'end','font-size':10,fill:'#34483c'},n+'%');}Object.entries(counts).forEach(([k,c],i)=>{const x=78+i*73,v=100*c/total,y=190-v*1.6;draw('rect',{x:x-20,y,width:40,height:v*1.6,rx:3,fill:{H:'#17643a',S:'#c49a31',I:'#245b91',A:'#a32626'}[k]});draw('text',{x,y:y-7,'text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#172c23'},v.toLocaleString('id-ID',{maximumFractionDigits:1})+'%');draw('text',{x,y:209,'text-anchor':'middle','font-size':12,fill:'#172c23'},labels[k]);draw('text',{x,y:226,'text-anchor':'middle','font-size':11,fill:'#34483c'},c+' hari');});result.append(svg);result.append(el('p','Warna persentase: hijau ≥90%, kuning >50% hingga <90%, merah ≤50%.'));}
+   if(graph){const total=Object.values(counts).reduce((x,y)=>x+y,0);if(unknown){result.append(el('p','Ada status tidak dikenal; grafik tidak dihitung.'));return;}const pct=100*counts.H/total;const headline=el('h2',pct.toLocaleString('id-ID',{maximumFractionDigits:1})+'% Hadir');headline.style.color=pct>=90?'#075b38':pct>50?'#805500':'#a32626';result.append(headline,el('p','Dari '+total+' hari tercatat. Hari tanpa absensi, termasuk libur yang ditetapkan, tidak dihitung.'));const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 340 245');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Grafik persentase kehadiran');const draw=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;svg.append(n);};for(const n of [0,25,50,75,100]){const y=190-n*1.6;draw('line',{x1:40,x2:334,y1:y,y2:y,stroke:'#dce4dd'});draw('text',{x:35,y:y+4,'text-anchor':'end','font-size':10,fill:'#34483c'},n+'%');}Object.entries(counts).forEach(([k,c],i)=>{const x=78+i*73,v=100*c/total,y=190-v*1.6;draw('rect',{x:x-20,y,width:40,height:v*1.6,rx:3,fill:{H:'#17643a',S:'#c49a31',I:'#245b91',A:'#a32626'}[k]});draw('text',{x,y:y-7,'text-anchor':'middle','font-size':12,'font-weight':'bold',fill:'#172c23'},v.toLocaleString('id-ID',{maximumFractionDigits:1})+'%');draw('text',{x,y:209,'text-anchor':'middle','font-size':12,fill:'#172c23'},labels[k]);draw('text',{x,y:226,'text-anchor':'middle','font-size':11,fill:'#34483c'},c+' hari');});result.append(svg);result.append(el('p','Warna persentase: hijau ≥90%, kuning >50% hingga <90%, merah ≤50%.'));}
    else{const t=el('table'),head=el('tr');for(const x of ['Tanggal','Status','Keterangan'])head.append(el('th',x));t.append(head);for(const r of rows){const tr=el('tr');tr.append(el('td',tanggal4b(r.tanggal)),el('td',labels[code(r.status)]||r.status),el('td',r.keterangan||'—'));t.append(tr);}result.append(t);}ready=true;print.disabled=false;
    }catch(e){if(valid()&&token===seq)result.textContent='Data gagal dimuat: '+e.message;}}
   btn('Muat ulang',load,filters);sel.onchange=from.onchange=to.onchange=load;await load();
@@ -5887,6 +5894,178 @@ document.head.append(el('style',cssLaporanWS12C));
   }
  };
 }
+
+/* WS.05C.12C.14F — Kalender Pendidikan. Ketetapan lokal adalah satu-satunya sumber penutupan. */
+(function(){
+ const previous=show, menu=['Kalender Pendidikan','@lihat_kalender_14f',['admin','pengajar','wali_santri']];
+ menus.push(menu);
+ const allowed=()=>profile?.disetujui===true&&menu[2].includes(profile.role);
+ const admin=()=>allowed()&&profile.role==='admin';
+ const types={LIBUR:'Libur',UJIAN:'Ujian / tes',RAPOR:'Rapor / ijazah',PSB:'Penerimaan santri baru',KBM:'Kegiatan belajar',KEGIATAN:'Kegiatan lain'};
+ const make=(tag,cls,text)=>{const n=el(tag,text);if(cls)n.className=cls;return n;};
+ const day=(y,m,d)=>[String(y).padStart(4,'0'),String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
+ const monthRange=m=>{
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))throw Error('Pilih bulan yang valid.');
+  const [y,n]=m.split('-').map(Number);if(y<1900||y>2100)throw Error('Tahun kalender di luar batas.');
+  const end=new Date(Date.UTC(y,n,0)).getUTCDate(),first=new Date(Date.UTC(y,n-1,1)).getUTCDay();
+  return {y,n,end,first,from:day(y,n,1),to:day(y,n,end)};
+ };
+ const inDay=(r,d)=>r.tanggal_mulai<=d&&r.tanggal_selesai>=d;
+ const scope=r=>r.kelas_id==null?'Semua kelas':(/^kelas\s/i.test(r.nama_kelas||'')?r.nama_kelas:'Kelas '+(r.nama_kelas||r.kelas_id));
+ const flags=r=>[r.tutup_absensi?'Absensi ditutup':null,r.tutup_prestasi?'Kartu prestasi ditutup':null].filter(Boolean).join(' • ')||'Informasi saja — input tetap berlaku';
+ const span=r=>tanggal4b(r.tanggal_mulai)+(r.tanggal_selesai===r.tanggal_mulai?'':' – '+tanggal4b(r.tanggal_selesai));
+ async function open(back=null,initial=today().slice(0,7)){
+  if(!allowed())throw Error('Akses ditolak');
+  const owner=profile, root=make('section','ws14f-calendar');
+  $('app').classList.remove('ws-home');$('heading').textContent=menu[0];$('tools').replaceChildren();$('content').replaceChildren(root);msg('');
+  if(back)btn('Kembali',()=>show(back));else if(owner.role==='wali_santri')btn('← Beranda wali',()=>start());
+  const valid=()=>profile===owner&&allowed()&&root.isConnected;
+  const top=make('div','ws14f-controls'),main=make('div','ws14f-main'),status=make('p','ws14f-status');
+  status.setAttribute('role','status');root.append(top,status,main);
+  const month=el('input');month.type='month';month.min='1900-01';month.max='2100-12';month.value=initial;
+  const label=el('label','Bulan dan tahun');label.append(month);
+  const prev=btn('‹ Sebelumnya',()=>shift(-1),top);top.append(label);const next=btn('Berikutnya ›',()=>shift(1),top);
+  function shift(n){
+   const r=monthRange(month.value),d=new Date(Date.UTC(r.y,r.n-1+n,1));
+   const v=day(d.getUTCFullYear(),d.getUTCMonth()+1,1).slice(0,7);if(v<month.min||v>month.max)return;month.value=v;return load();
+  }
+  let seq=0, rows=[],loaded=false;
+  btn('Muat ulang',load);
+  if(admin())btn('Tambah ketetapan TPQ',()=>edit(null,null));
+  function eventCard(r,parent){
+   const c=make('article','ws14f-event '+(r.status==='REFERENSI'?'ws14f-ref':r.status==='DIBATALKAN'?'ws14f-cancelled':'ws14f-local'));
+   c.append(make('strong','ws14f-event-title',r.judul),el('div',span(r)),el('small',types[r.jenis]+' • '+scope(r)));
+   if(r.status==='REFERENSI')c.append(make('span','ws14f-tag','Referensi BADKO — belum berlaku'));
+   else if(r.status==='DIBATALKAN')c.append(make('span','ws14f-tag','Dibatalkan — tidak berlaku'));
+   else c.append(make('span','ws14f-tag',flags(r)));
+   if(admin()&&r.catatan)c.append(make('p','ws14f-note',r.catatan));
+   if(admin()&&r.status!=='DIBATALKAN'){
+    const actions=make('div','ws14f-event-actions');c.append(actions);
+    if(r.status==='REFERENSI')btn('Gunakan sebagai acuan',()=>edit(null,r),actions);
+    else{btn('Edit ketetapan',()=>edit(r,null),actions);btn('Batalkan ketetapan',()=>cancelEvent(r),actions);}
+   }
+   parent.append(c);
+  }
+  function render(r){
+   main.replaceChildren();
+   const title=make('h3','ws14f-month',new Date(Date.UTC(r.y,r.n-1,1)).toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'UTC'}));
+   const grid=make('div','ws14f-grid');grid.setAttribute('aria-label','Kalender '+title.textContent);
+   for(const name of ['Ahad','Sen','Sel','Rab','Kam','Jum','Sab'])grid.append(make('div','ws14f-weekday',name));
+   for(let i=0;i<r.first;i++)grid.append(make('div','ws14f-empty',''));
+   for(let i=1;i<=r.end;i++){
+    const d=day(r.y,r.n,i),h=rows.filter(x=>inDay(x,d)&&x.status==='DITETAPKAN'),refs=rows.filter(x=>inDay(x,d)&&x.status==='REFERENSI');
+    const full=h.some(x=>x.kelas_id==null&&x.tutup_absensi&&x.tutup_prestasi),partial=h.some(x=>x.tutup_absensi||x.tutup_prestasi);
+    const cell=make('div','ws14f-day'+(full?' ws14f-closed':partial?' ws14f-partial':h.length?' ws14f-info':'')+(d===today()?' ws14f-today':''));
+    cell.append(make('strong','',String(i)));
+    if(full)cell.append(make('small','','Tutup'));
+    else if(partial)cell.append(make('small','','Terbatas'));
+    else if(h.length)cell.append(make('small','','Agenda'));
+    if(admin()&&refs.length)cell.append(make('small','ws14f-refdot','Acuan'));
+    cell.title=h.map(x=>x.judul+' ('+scope(x)+')').concat(admin()?refs.map(x=>'Acuan: '+x.judul):[]).join('\n');
+    grid.append(cell);
+   }
+   main.append(title,grid,make('p','ws14f-note','Tutup = kedua modul ditutup untuk semua kelas. Terbatas = sebagian kelas atau modul ditutup. Jumat tidak otomatis libur.'));
+   const local=rows.filter(x=>x.status==='DITETAPKAN');
+   main.append(el('h3','Ketetapan TPQ Alfalah'));
+   if(!local.length)main.append(make('p','ws14f-note','Belum ada ketetapan pada bulan ini.'));
+   local.forEach(r=>eventCard(r,main));
+   if(admin()){
+    const refs=rows.filter(x=>x.status==='REFERENSI');
+    main.append(el('h3','Referensi BADKO LPQ Kabupaten Tegal'),make('p','ws14f-note','Acuan tertulis 2026/2027. Tidak otomatis mengubah semester atau menutup modul. Cocokkan tanggal Ramadan dan hari raya dengan keputusan TPQ.'));
+    if(!refs.length)main.append(make('p','ws14f-note','Tidak ada keterangan tertulis BADKO untuk bulan ini.'));
+    refs.forEach(r=>eventCard(r,main));
+    const cancelled=rows.filter(x=>x.status==='DIBATALKAN');
+    if(cancelled.length){const detail=el('details');detail.append(el('summary','Ketetapan dibatalkan ('+cancelled.length+')'));cancelled.forEach(r=>eventCard(r,detail));main.append(detail);}
+   }
+  }
+  async function load(){
+   const token=++seq;loaded=false;top.hidden=false;main.replaceChildren();status.textContent='Memuat kalender…';
+   try{
+    const r=monthRange(month.value);
+    const data=await ws14cPages(()=>db.rpc('lihat_kalender_14f',{p_mulai:r.from,p_selesai:r.to},{count:'exact'}),[['tanggal_mulai',true],['tanggal_selesai',true],['id',true]],['id'],'kalender pendidikan',false,()=>valid()&&token===seq);
+    if(!valid()||token!==seq)return;
+    if(!Array.isArray(data)||data.some(x=>!['REFERENSI','DITETAPKAN','DIBATALKAN'].includes(x.status)||!types[x.jenis]))throw Error('Data kalender belum dapat diverifikasi.');
+    rows=data;render(r);loaded=true;status.textContent='';
+   }catch(e){if(valid()&&token===seq){main.replaceChildren();status.textContent='Kalender gagal dimuat: '+e.message;}}
+  }
+  const payload=(r,status='DITETAPKAN')=>({p_id:r.id||null,p_referensi_id:r.referensi_id||null,p_judul:r.judul,p_mulai:r.tanggal_mulai,p_selesai:r.tanggal_selesai,p_jenis:r.jenis,p_kelas_id:r.kelas_id==null?null:Number(r.kelas_id),p_tutup_absensi:r.tutup_absensi,p_tutup_prestasi:r.tutup_prestasi,p_catatan:r.catatan||'',p_status:status});
+  async function cancelEvent(r){
+   if(!valid()||!admin()||!loaded)return;
+   if(!await alfalahConfirm('Batalkan ketetapan "'+r.judul+'"? Penutupan dari ketetapan ini berhenti berlaku. Ketetapan lain dan catatan lama tidak berubah.'))return;
+   await rpc('atur_kalender_14f',payload(r,'DIBATALKAN'));if(valid())await load();
+  }
+  async function edit(existing,reference){
+   if(!valid()||!admin())return;
+   const r=existing||reference||{}, v=monthRange(month.value);
+   const classes=await read('kelas');if(!valid()||!admin())return;
+   ++seq;loaded=false;status.textContent='';main.replaceChildren();top.hidden=true;
+   const editor=make('form','ws14f-form'), title=el('input'),from=el('input'),to=el('input'),kind=el('select'),classSelect=el('select'),abs=el('input'),prest=el('input'),note=el('textarea');
+   main.append(el('h3',existing?'Edit ketetapan TPQ':'Tetapkan agenda TPQ Alfalah'));
+   if(reference)main.append(make('p','ws14f-note','Acuan: '+reference.judul+'. Silakan ubah tanggal sesuai kebijakan Alfalah. Referensi asli tidak ikut berubah.'));
+   title.required=true;title.maxLength=160;title.value=r.judul||'';
+   from.type=to.type='date';from.required=to.required=true;from.min=to.min='1900-01-01';from.max=to.max='2100-12-31';
+   from.value=r.tanggal_mulai||(today().slice(0,7)===month.value?today():v.from);to.value=r.tanggal_selesai||from.value;
+   for(const [key,value] of Object.entries(types))kind.append(new Option(value,key));kind.value=r.jenis||'LIBUR';
+   classSelect.append(new Option('Semua kelas',''));for(const k of classes.sort((a,b)=>String(a.nama_kelas).localeCompare(String(b.nama_kelas),'id',{numeric:true})))classSelect.append(new Option(/^kelas\s/i.test(k.nama_kelas)?k.nama_kelas:'Kelas '+k.nama_kelas,String(k.id)));
+   classSelect.value=r.kelas_id==null?'':String(r.kelas_id);
+   abs.type=prest.type='checkbox';abs.checked=existing?!!existing.tutup_absensi:kind.value==='LIBUR';prest.checked=existing?!!existing.tutup_prestasi:kind.value==='LIBUR';
+   kind.onchange=()=>{abs.checked=prest.checked=kind.value==='LIBUR';};
+   note.maxLength=500;note.value=existing?.catatan||'';note.placeholder='Catatan kebijakan (khusus admin)';
+   for(const [t,i] of [['Judul agenda',title],['Mulai',from],['Selesai (termasuk tanggal ini)',to],['Jenis',kind],['Berlaku untuk',classSelect]]){const l=el('label',t);l.append(i);editor.append(l);}
+   for(const [t,i] of [['Tutup input absensi',abs],['Tutup input kartu prestasi',prest]]){const l=make('label','ws14f-check');l.append(i,el('span',t));editor.append(l);}
+   const l=el('label','Catatan');l.append(note);editor.append(l,make('p','ws14f-note','Tidak menghapus data lama. Penutupan ditolak jika periode dan kelas sudah memiliki catatan pada modul terkait. Ujian dan rapor dapat menjadi informasi saja.'));
+   const error=make('p','ws14f-status'),save=el('button','Tetapkan / Simpan');save.type='submit';
+   const actions=make('div','ws14f-event-actions');actions.append(save);btn('Batal',async()=>{top.hidden=false;await load();},actions);
+   editor.append(error,actions);main.append(editor);
+   editor.onsubmit=async e=>{
+    e.preventDefault();if(wsNav11.busy()||!valid()||!admin()||!editor.isConnected)return;
+    const end=wsNav11.begin();save.disabled=true;error.textContent='';
+    try{
+     if(to.value<from.value)throw Error('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+     const record={id:existing?.id,referensi_id:existing?.referensi_id||reference?.id,judul:title.value.trim(),tanggal_mulai:from.value,tanggal_selesai:to.value,jenis:kind.value,kelas_id:classSelect.value||null,tutup_absensi:abs.checked,tutup_prestasi:prest.checked,catatan:note.value};
+     if(!record.judul)throw Error('Judul wajib diisi.');
+     if(!await alfalahConfirm('Tetapkan '+record.judul+' ('+span(record)+') untuk '+classSelect.selectedOptions[0].text+'? '+flags(record)+'.'))return;
+     await rpc('atur_kalender_14f',payload(record));
+     if(valid()){month.value=from.value.slice(0,7);top.hidden=false;await load();if(loaded)status.textContent='Ketetapan berhasil disimpan.';}
+    }catch(e){if(valid()&&editor.isConnected)error.textContent=e.message;}
+    finally{save.disabled=false;end();}
+   };
+  }
+  month.onchange=()=>{if(!top.hidden)load();};await load();
+ }
+ show=async function(m){
+  if(m===menu||m[1]===menu[1])return open();
+  await previous(m);
+  if(allowed()&&['laporan_absensi_harian','laporan_kartu_prestasi'].includes(m[1])&&$('heading').textContent.trim().toLowerCase()===m[0].trim().toLowerCase()){
+   btn('Kalender Pendidikan',()=>open(m));
+  }
+ };
+ document.head.append(el('style',`
+ .ws14f-calendar{min-width:0;color:#174b34}
+ .ws14f-controls{display:grid;grid-template-columns:1fr minmax(140px,1.15fr) 1fr;gap:8px;align-items:end;margin-bottom:12px}
+ .ws14f-controls[hidden]{display:none!important}
+ .ws14f-controls label{margin:0}.ws14f-controls input{width:100%;box-sizing:border-box}
+ .ws14f-month{margin:12px 0;text-align:center;text-transform:capitalize}
+ .ws14f-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+ .ws14f-weekday{text-align:center;font-size:12px;font-weight:700;padding:5px 0}
+ .ws14f-day,.ws14f-empty{min-height:57px;border-radius:8px;padding:5px;border:1px solid #dce8df;box-sizing:border-box;overflow:hidden}
+ .ws14f-empty{border-color:transparent}.ws14f-day{display:flex;flex-direction:column;gap:3px;background:#fff}
+ .ws14f-day small{font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+ .ws14f-closed{background:#fbe6e1;border-color:#d69d90;color:#862f25}
+ .ws14f-partial{background:#fff1d1;border-color:#dbc079;color:#735411}
+ .ws14f-info{background:#e0eee4;border-color:#9bc8aa}
+ .ws14f-today{outline:2px solid #267245;outline-offset:-2px}
+ .ws14f-refdot{color:#7c641d}
+ .ws14f-note{font-size:13px;color:#55655b;line-height:1.45}
+ .ws14f-event{display:grid;gap:5px;border:1px solid #dce7df;border-left:4px solid #28834c;padding:12px;margin:8px 0;border-radius:9px;background:white;overflow-wrap:anywhere}
+ .ws14f-event.ws14f-ref{border-left-color:#bc993f;background:#fcf9ee}.ws14f-event.ws14f-cancelled{border-left-color:#8b9691;background:#f4f5f4}
+ .ws14f-tag{font-size:12px;font-weight:600}.ws14f-event-actions{display:flex;gap:8px;flex-wrap:wrap}.ws14f-event-actions button{flex:1;min-width:120px}
+ .ws14f-form label{display:block;margin:8px 0}.ws14f-form input:not([type=checkbox]),.ws14f-form select,.ws14f-form textarea{width:100%;box-sizing:border-box}
+ .ws14f-form .ws14f-check{display:flex;gap:9px;align-items:center}.ws14f-check input[type=checkbox]{width:20px;height:20px;flex:none;margin:0}
+ .ws14f-status{font-size:14px;color:#435f4e}.ws14f-status:empty{display:none}
+ @media(max-width:520px){.ws14f-controls{gap:4px;grid-template-columns:1fr 1.4fr 1fr}.ws14f-controls button{padding:8px 3px;font-size:11px}.ws14f-grid{gap:2px}.ws14f-day,.ws14f-empty{min-height:48px;padding:3px}.ws14f-day small{font-size:9px}.ws14f-weekday{font-size:10px}}
+ `));
+})();
 
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
 {
