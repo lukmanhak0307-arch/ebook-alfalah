@@ -96,7 +96,7 @@ show=async function(m){
  btn('Bayar kegiatan',async()=>{const p=(await read('status_tagihan_kegiatan')).filter(r=>Number(r.sisa_tagihan)>0).map(r=>[String(r.tagihan_id),r.nama_santri+' | '+r.nama_kegiatan+' | Sisa '+rupiah(r.sisa_tagihan)]);if(!p.length)throw Error('Tidak ada tagihan belum lunas.');transaksi(m,'Pembayaran kegiatan','bayar_kegiatan',[['p_tagihan_id','Tagihan',p],uang(),tanggal()],true)});
  }
  if(s==='transaksi_kas'&&operasional){btn('Catat pemasukan / pengeluaran',async()=>transaksi(m,'Transaksi kas','catat_transaksi_kas',[tanggal(),['p_kategori_id','Kategori',opts((await read('kategori_kas')).filter(kategoriKasManualWS12C),r=>r.jenis+' | '+r.nama)],['p_keterangan','Keterangan','textarea'],uang()]));
- btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');if(x.jenis==='pengeluaran')return cetakBuktiKeluarWS(await query(db.from('transaksi_kas').select('*').eq('id',x.id).single()),m);$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:x.nomor_kwitansi||x.id,Tanggal:tanggal4b(x.tanggal),Jenis:x.jenis,Keterangan:x.keterangan,Nominal:rupiah(x.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});btn('Cetak Bukti Keluar',()=>pilihBuktiKeluarWS(m));}
+ btn('Cetak bukti transaksi',async()=>{const r=await read('transaksi_kas');form(m,'Pilih transaksi',[['id','Transaksi',opts(r,x=>x.tanggal+' | '+x.keterangan+' | '+rupiah(x.nominal))]],async v=>{const x=r.find(y=>String(y.id)===v.id);if(!x)throw Error('Transaksi tidak ditemukan.');const resmi=await query(db.from('transaksi_kas').select('*').eq('id',x.id).single());if(resmi.jenis==='pengeluaran')return cetakBuktiKeluarWS(resmi,m);const nomor=nomorBuktiResmiWS12C(resmi);$('heading').textContent='Bukti Transaksi Kas';$('tools').replaceChildren();table([{Nomor:nomor,Tanggal:tanggal4b(resmi.tanggal),Jenis:resmi.jenis,Keterangan:resmi.keterangan,Nominal:rupiah(resmi.nominal)}]);btn('Cetak / Simpan PDF',()=>window.print());btn('Kembali',()=>show(m));},true)});btn('Cetak Bukti Keluar',()=>pilihBuktiKeluarWS(m));}
  if(s==='ringkasan_kas'&&operasional)btn('Laporan kas bulanan',()=>bukaLaporanWS12C(m));
  if(s==='laporan_stok_kitab'&&admin){btn('Pembelian kitab',async()=>transaksi(m,'Pembelian kitab','beli_kitab',[['p_kitab_id','Kitab',opts((await read('kitab')).filter(r=>r.aktif),r=>r.nama+' | Modal '+rupiah(r.harga_beli))],jumlah(),tanggal(),['p_pemasok','Pemasok']]));btn('Inventaris kelas',async()=>transaksi(m,'Inventaris kelas','serahkan_inventaris_kitab',[['p_kitab_id','Kitab',await buku()],['p_kelas_id','Kelas',await kelas()],jumlah(),tanggal(),['p_keterangan','Keterangan']]));btn('Laporan inventaris',async()=>{$('heading').textContent='Inventaris kitab';table(await read('laporan_inventaris_kitab'))});}
  if(s==='penjualan_kitab'&&admin)btn('Jual kitab',async()=>transaksi(m,'Penjualan kitab','jual_kitab',[['p_kitab_id','Kitab',await buku()],['p_santri_id','Santri',await aktifSantri()],jumlah(),tanggal()]));
@@ -1468,12 +1468,19 @@ async function pilihBuktiKeluarWS(m){
   },true);
 }
 
+// WS.05C.12C.8: nomor bukti resmi adalah teks pada transaksi_kas, bukan ID transaksi.
+function nomorBuktiResmiWS12C(r){
+ const nomor=r?.nomor_kwitansi;
+ if(typeof nomor!=='string'||!nomor.trim())throw Error('Nomor kuitansi resmi belum tersedia. Muat ulang transaksi.');
+ return nomor;
+}
 async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   if(r?.jenis==='pengeluaran'){
     if(wajibKegiatan)throw Error('Jenis transaksi pembayaran tidak sesuai.');
     return cetakBuktiKeluarWS(r,m);
   }
 
+  const nomorResmi=nomorBuktiResmiWS12C(r);
   $('heading').textContent='KWITANSI PEMBAYARAN';
   $('content').replaceChildren();
   $('tools').replaceChildren();
@@ -1495,7 +1502,7 @@ async function cetakKwitansi4H(m,r,wajibKegiatan=false){
   isi.className='kwitansi4H';
 
   const data=[
-    ['Nomor kwitansi',r.nomor_kwitansi||'-'],
+    ['Nomor kwitansi',nomorResmi],
     ['Tanggal',tanggal4H(r.tanggal)],
     ['Nama santri',namaSantri],
     ['Pembayaran',r.keterangan||'-'],
@@ -5528,7 +5535,7 @@ async function biodataWS05C(m,r={}){
  f.scrollIntoView({block:'start'});
 }
 
-/* WS.05C.12C.1 — Laporan bulanan, hanya baca view yang sudah diaudit. */
+/* WS.05C.12C.8 — Laporan bulanan, hanya baca view yang sudah diaudit; tata letak tabel dan tanda tangan konsisten. */
 function kategoriKasManualWS12C(c){
  return !!c&&((c.jenis==='pemasukan'&&['Infak','Donasi','Pemasukan Lainnya','Rapor','Kartu Prestasi','Kartu Syahriyah'].includes(c.nama))||(c.jenis==='pengeluaran'&&c.nama!=='Pembelian Kitab'));
 }
@@ -5576,16 +5583,24 @@ const cssLaporanWS12C=`
 #content .ws12c-card strong{display:block;margin-top:5px;font-size:clamp(14px,2.6vw,20px);overflow-wrap:anywhere}
 #content .ws12c-card:last-child{background:#e2f0e5;border-color:#8fb99d}
 #content .ws12c-section{margin:12px 0 6px;font-size:16px;color:#075525}
-#content .ws12c-report table{width:100%!important;min-width:0!important;table-layout:auto!important;border-collapse:collapse}
-#content .ws12c-report :is(th,td){min-width:0!important;white-space:normal;overflow-wrap:anywhere;padding:7px 6px!important}
+#content .ws12c-report table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse;box-sizing:border-box;margin:0!important}
+#content .ws12c-report .ws12c-cols3 th:nth-child(1){width:50%!important}
+#content .ws12c-report .ws12c-cols3 th:nth-child(2){width:20%!important}
+#content .ws12c-report .ws12c-cols3 th:nth-child(3){width:30%!important}
+#content .ws12c-report .ws12c-cols2 th:nth-child(1){width:65%!important}
+#content .ws12c-report .ws12c-cols2 th:nth-child(2){width:35%!important}
+#content .ws12c-report :is(th,td){min-width:0!important;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;padding:7px 6px!important;border:1px solid #b6c5bb;vertical-align:middle}
 #content .ws12c-report th{background:#e1eee4;color:#075525}
-#content .ws12c-report .ws12c-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap!important}
+#content .ws12c-report .ws12c-num{text-align:right;font-variant-numeric:tabular-nums;white-space:normal!important;overflow-wrap:anywhere}
 #content .ws12c-report .ws12c-count{text-align:center}
 #content .ws12c-report tfoot td{font-weight:700;background:#f0f5f1}
 #content .ws12c-note{font-size:12px;margin:8px 0;color:#52685a}
-#content .ws12c-sign{display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:center;margin:14px 0 0;break-inside:avoid;font-size:13px}
-#content .ws12c-sign strong{display:block;margin-top:42px;overflow-wrap:anywhere}
-@media screen and (max-width:600px){#content .ws12c-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#content .ws12c-report :is(th,td){font-size:12px!important;padding:6px 4px!important}#content .ws12c-sign{font-size:12px;gap:8px}}
+#content .ws12c-sign{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;column-gap:18px;row-gap:42px;align-items:start;text-align:center;margin:14px 0 0;break-inside:avoid;font-size:13px}
+#content .ws12c-sign .ws12c-sign-label{grid-row:1;min-width:0;overflow-wrap:anywhere}
+#content .ws12c-sign strong{grid-row:2;display:block;margin:0;min-width:0;overflow-wrap:anywhere}
+#content .ws12c-sign .ws12c-sign-left{grid-column:1}
+#content .ws12c-sign .ws12c-sign-right{grid-column:2}
+@media screen and (max-width:600px){#content .ws12c-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#content .ws12c-report :is(th,td){font-size:12px!important;padding:6px 4px!important}#content .ws12c-sign{font-size:12px;column-gap:8px}}
 @media print{
  #content .ws12c-controls{display:none!important}
  #content .ws12c-report{color:#111}
@@ -5598,7 +5613,9 @@ const cssLaporanWS12C=`
  #content .ws12c-note{font-size:8pt;margin:5px 0}
  #content .ws12c-period{font-size:11pt;margin:0 0 7px}
  #content .ws12c-sign{margin-top:10px;font-size:10pt;break-inside:avoid}
- #content .ws12c-sign strong{margin-top:32px}
+ #content .ws12c-sign{row-gap:32px}
+ #content .ws12c-report :is(th,td){border-color:#666}
+ #content .ws12c-report .ws12c-num{white-space:normal!important}
  #content .ws12c-cards{break-inside:avoid;margin-bottom:6px}
  #content .ws12c-section{break-after:avoid}
 }
@@ -5624,7 +5641,8 @@ async function bukaLaporanWS12C(m,kitab=false){
  const current=()=>month.value;
  const reset=()=>{ready=false;print.disabled=true;result.replaceChildren();};
  function tableTo(parent,headers,rows,foot=null){
-  const t=el('table'),head=t.createTHead().insertRow(),body=t.createTBody();
+  const t=el('table');t.className=headers.length===3?'ws12c-cols3':'ws12c-cols2';
+  const head=t.createTHead().insertRow(),body=t.createTBody();
   headers.forEach((h,i)=>{const th=el('th',h);if(i===headers.length-1)th.className='ws12c-num';else if(headers.length===3&&i===1)th.className='ws12c-count';head.append(th);});
   function add(tr,row){row.forEach((v,i)=>{const c=el('td',v);if(i===headers.length-1)c.className='ws12c-num';else if(headers.length===3&&i===1)c.className='ws12c-count';tr.append(c);});}
   rows.forEach(r=>add(body.insertRow(),r));if(foot)add(t.createTFoot().insertRow(),foot);parent.append(t);
@@ -5649,7 +5667,13 @@ async function bukaLaporanWS12C(m,kitab=false){
   }
   if(p.slice(0,7)===today().slice(0,7))note('Periode berjalan • data sampai tanggal '+tanggal4b(today())+' (WIB).');
   const sign=el('div');sign.className='ws12c-sign';
-  const left=el('div'),right=el('div');left.append(el('div','Petugas penyusun'),el('strong',owner.nama_lengkap||'(........................)'));right.append(el('div','Mengetahui, Kepala TPQ'),el('strong',setting.nama_kepala_tpq||'(........................)'));sign.append(left,right);result.append(sign);
+  // Shared grid rows keep the first line of both names level even when either title wraps.
+  for(const [side,label,name] of [['left','Petugas penyusun',owner.nama_lengkap],['right','Mengetahui, Kepala TPQ',setting.nama_kepala_tpq]]){
+   const caption=el('div',label),person=el('strong',name||'(........................)');
+   caption.className='ws12c-sign-label ws12c-sign-'+side;person.className='ws12c-sign-'+side;
+   sign.append(caption,person);
+  }
+  result.append(sign);
  }
  async function load(){
   const token=++seq,p=current();reset();status.textContent='Memuat laporan…';
