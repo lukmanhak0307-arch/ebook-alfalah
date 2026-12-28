@@ -7589,9 +7589,19 @@ async function kelolaPeriode14K4C(m){
  if(!years.length)root.append(el('p','Belum ada tahun pelajaran.'));
 }
 
-// WS.05C.12C.14K.7 — Pendaftaran mandiri; semua akun baru menunggu admin.
+// WS.05C.12C.14K.7A — Pendaftaran mandiri; pertahankan halaman saat sesi diperiksa.
 {
+ // Simpan hanya pilihan halaman di tab ini, tidak menyimpan data formulir,
+ // email, atau password. Pemeriksaan sesi tanpa akun bukan perintah menutup form.
+ const modeKey14k7='alfalah.14k7.register-open';
+ let requestedRegister14k7=false;
+ try{requestedRegister14k7=sessionStorage.getItem(modeKey14k7)==='1';}catch(_){}
  const visible14k7=(mode)=>{
+   requestedRegister14k7=mode==='register';
+   try{
+     if(requestedRegister14k7)sessionStorage.setItem(modeKey14k7,'1');
+     else sessionStorage.removeItem(modeKey14k7);
+   }catch(_){}
    $('loginform').hidden=mode!=='login';
    $('loginNote14K7').hidden=mode!=='login';
    $('registerOpen14K7').hidden=mode!=='login';
@@ -7610,11 +7620,12 @@ async function kelolaPeriode14K4C(m){
  const toLogin14k7=()=>{
    clearSecrets14k7();visible14k7('login');publicStatus14k7('');
  };
- $('registerOpen14K7').onclick=()=>{
+ $('registerOpen14K7').onclick=e=>{
+   e?.preventDefault();e?.stopPropagation();
    if(wsNav11.busy())return;
-   clearSecrets14k7();msg('');publicStatus14k7('');visible14k7('register');$('regName14K7').focus();
+   clearSecrets14k7();msg('');publicStatus14k7('');visible14k7('register');
  };
- $('registerBack14K7').onclick=()=>{if(!wsNav11.busy())toLogin14k7();};
+ $('registerBack14K7').onclick=e=>{e?.preventDefault();e?.stopPropagation();if(!wsNav11.busy())toLogin14k7();};
 
  $('registerForm14K7').onsubmit=async e=>{
    e.preventDefault();
@@ -7659,7 +7670,14 @@ async function kelolaPeriode14K4C(m){
     const {data,error}=await db.auth.getSession();
     if(error){$('login').hidden=false;visible14k7('login');throw error;}
     const session=data?.session;
-    if(!session){$('login').hidden=false;toLogin14k7();return;}
+    if(!session){
+      $('login').hidden=false;
+      if(requestedRegister14k7){
+        // Jangan reset input jika start() dipanggil ulang saat pengguna mengisi.
+        visible14k7('register');
+      }else toLogin14k7();
+      return;
+    }
     $('login').hidden=false;visible14k7('pending');
     $('pendingText14K7').textContent='Memeriksa status persetujuan akun…';
     const {data:p,error:err}=await db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).maybeSingle();
