@@ -4269,7 +4269,7 @@ async function periode5B(m){
       opts(s,r=>
         (t.find(x=>x.id===r.tahun_ajaran_id)
           ?.nama||'-')
-        +' | '+r.nama
+        +' | '+r.nama+' | '+tanggal4b(r.tanggal_mulai)+' – '+tanggal4b(r.tanggal_selesai)
         +(r.aktif?' | AKTIF':'')
       ),
       s.find(r=>r.aktif)?.id
@@ -4385,9 +4385,11 @@ async function pengaturanAdmin5B(m){
 
   kartu('TAHUN PELAJARAN DAN SEMESTER',[
     'Tahun pelajaran : '+(tahun?.nama||'-'),
-    'Semester aktif : '+(sem?.nama||'-')
-  ],'Aktifkan semester',
-    ()=>periode5B(m));
+    'Semester aktif : '+(sem?.nama||'-'),
+    sem?('Periode : '+tanggal4b(sem.tanggal_mulai)+' – '+tanggal4b(sem.tanggal_selesai)):'Belum ada semester aktif.'
+  ],'Kelola tahun pelajaran dan semester',
+    ()=>kelolaPeriode14K4C(m));
+  btn('Aktifkan semester',()=>periode5B(m),root.lastElementChild);
 
   kartu('BOBOT PENILAIAN',[
     'RH : '+(bobot?.bobot_evaluasi??40)+'%',
@@ -7517,6 +7519,74 @@ ws14hCSS(document);
  menus.push(['Verifikasi Dokumen','@ws14h_registry',['admin']]);
  const prevShow=show;
  show=(m,...args)=>m?.[1]==='@ws14h_registry'?ws14hRegistry():prevShow(m,...args);
+}
+
+// WS.05C.12C.14K.4C — periode TPQ ditentukan admin, tanpa aktivasi otomatis.
+function periodeAdmin14K4C(){
+ if(profile?.role!=='admin'||!profile.disetujui)throw Error('Akses ditolak.');
+}
+function periodePasangan14K4C(s,t){
+ const a=s.filter(r=>String(r.tahun_ajaran_id)===String(t.id));
+ const g=a.find(r=>r.nama==='Ganjil'),p=a.find(r=>r.nama==='Genap');
+ return a.length===2&&g&&p?{g,p}:null;
+}
+function periodeSnapshot14K4C(t,g,p){
+ return {nama:t.nama,tahun_mulai:t.tanggal_mulai,tahun_selesai:t.tanggal_selesai,ganjil_mulai:g.tanggal_mulai,ganjil_selesai:g.tanggal_selesai,genap_mulai:p.tanggal_mulai,genap_selesai:p.tanggal_selesai};
+}
+function periodeValid14K4C(v){
+ const n=String(v.p_nama||'').trim();
+ if(!n||n.length>60)throw Error('Nama tahun pelajaran wajib diisi (maksimal 60 karakter).');
+ const d=[v.p_ganjil_mulai,v.p_ganjil_selesai,v.p_genap_mulai,v.p_genap_selesai];
+ if(d.some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x||'')))throw Error('Lengkapi keempat tanggal semester.');
+ if(d[0]>d[1]||d[1]>=d[2]||d[2]>d[3])throw Error('Tanggal semester harus berurutan dan tidak tumpang tindih.');
+ v.p_nama=n;
+ return v;
+}
+function periodeForm14K4C(m,t,s,years){
+ periodeAdmin14K4C();
+ const pasangan=t?periodePasangan14K4C(s,t):null;
+ if(t&&!pasangan)throw Error('Tahun ini belum memiliki pasangan Ganjil dan Genap yang lengkap.');
+ const g=pasangan?.g,p=pasangan?.p;
+ const sumber=years.filter(x=>periodePasangan14K4C(s,x));
+ const fields=[
+ ['p_nama','Nama tahun pelajaran','text',t?.nama],
+ ['p_ganjil_mulai','Semester Ganjil — tanggal mulai','date',g?.tanggal_mulai],
+ ['p_ganjil_selesai','Semester Ganjil — tanggal selesai','date',g?.tanggal_selesai],
+ ['p_genap_mulai','Semester Genap — tanggal mulai','date',p?.tanggal_mulai],
+ ['p_genap_selesai','Semester Genap — tanggal selesai','date',p?.tanggal_selesai]
+ ];
+ if(!t)fields.push(['p_salin_dari','Salin jadwal, mata pelajaran kelas dan bobot dari (opsional)',opts(sumber,x=>x.nama),null,true]);
+ $('tools').replaceChildren();
+ form(m,t?'Ubah periode '+t.nama:'Tambah Tahun Pelajaran',fields,async v=>{
+   periodeAdmin14K4C();periodeValid14K4C(v);
+   if(!await alfalahConfirm(t?'Simpan tanggal baru? Semester aktif tidak diubah. Periode yang sudah memiliki riwayat operasional tidak dapat diubah.':'Buat tahun pelajaran dan dua semester baru? Keduanya belum aktif. Data santri, transaksi, dan kalender tidak disalin.'))throw Error('Dibatalkan.');
+   await rpc('simpan_periode_14k4c',{p_tahun_id:t?.id??null,p_nama:v.p_nama,p_ganjil_mulai:v.p_ganjil_mulai,p_ganjil_selesai:v.p_ganjil_selesai,p_genap_mulai:v.p_genap_mulai,p_genap_selesai:v.p_genap_selesai,p_salin_dari:v.p_salin_dari||null,p_lama:t?periodeSnapshot14K4C(t,g,p):null});
+ });
+ const note=el('p',t?'Tanggal dapat diubah sebelum ada riwayat atau tagihan semester. Libur di antara dua semester diperbolehkan.':'Isi berdasarkan keputusan TPQ. Tahun pelajaran berjalan dari awal Ganjil sampai akhir Genap. Jika tidak menyalin, jadwal dan mata pelajaran kelas harus disusun sendiri; bobot awal RH 40%, SMT 60%.');
+ $('content').insertBefore(note,$('content').querySelector('form'));
+}
+async function kelolaPeriode14K4C(m){
+ periodeAdmin14K4C();
+ const owner=profile,[s,years]=await Promise.all([read('semester'),read('tahun_ajaran')]);
+ if(profile!==owner)throw Error('Sesi berubah. Muat ulang.');
+ $('heading').textContent='TAHUN PELAJARAN DAN SEMESTER';
+ $('tools').replaceChildren();$('content').replaceChildren();
+ btn('Tambah tahun pelajaran',()=>periodeForm14K4C(m,null,s,years));
+ btn('Aktifkan semester',()=>periode5B(m));
+ btn('Kembali ke pengaturan',()=>show(m));
+ const root=el('div');root.className='pengaturan5B';
+ const note=el('p','Tanggal mengikuti kalender TPQ. Aktivasi semester dilakukan terpisah oleh admin; tanggal tidak mengaktifkan semester otomatis.');
+ $('content').append(note,root);
+ for(const t of [...years].sort((a,b)=>String(b.tanggal_mulai).localeCompare(String(a.tanggal_mulai)))){
+   const d=el('div');d.className='kartu5B';
+   d.append(el('h3',t.nama+(t.aktif?' — AKTIF':'')));
+   for(const r of s.filter(x=>String(x.tahun_ajaran_id)===String(t.id)).sort((a,b)=>String(a.tanggal_mulai).localeCompare(String(b.tanggal_mulai)))){
+     d.append(el('p',r.nama+(r.aktif?' (Aktif)':'')+': '+tanggal4b(r.tanggal_mulai)+' – '+tanggal4b(r.tanggal_selesai)));
+   }
+   btn('Ubah tanggal periode',()=>periodeForm14K4C(m,t,s,years),d);
+   root.append(d);
+ }
+ if(!years.length)root.append(el('p','Belum ada tahun pelajaran.'));
 }
 
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
