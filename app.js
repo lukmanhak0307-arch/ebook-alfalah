@@ -128,7 +128,7 @@ const wsNav11=(()=>{
   return {begin,run,render,busy:()=>depth>0};
 })();
 function btn(t,fn,p=$('tools')){const b=el('button',t);b.type='button';b.onclick=async()=>{if(wsNav11.busy())return;const end=wsNav11.begin();b.disabled=true;msg('');try{await fn()}catch(e){msg(e.message)}finally{b.disabled=false;end();}};p.append(b);return b}
-async function start(){const {data:{session}}=await db.auth.getSession();$('login').hidden=!!session;$('app').hidden=!session;if(!session)return;profile=await query(db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).single());profile.keuangan=false;profile.kepala=false;if(profile.disetujui){const a=await Promise.allSettled([rpc('akses_pengelola_keuangan',{}),rpc('akses_kepala_tpq',{})]);profile.keuangan=a[0].status==='fulfilled'&&a[0].value===true;profile.kepala=a[1].status==='fulfilled'&&a[1].value===true;} $('who').textContent=profile.nama_lengkap+' • '+profile.role+(profile.disetujui?'':' • Menunggu persetujuan');$('menu').replaceChildren();$('tools').replaceChildren();$('content').replaceChildren();$('heading').textContent='Beranda';for(const m of menus){if(['status_syahriyah','status_tagihan_kegiatan','transaksi_kas','ringkasan_kas'].includes(m[1])&&!profile.keuangan&&!(profile.role==='wali_santri'&&m[3]))continue;if(!profile.disetujui&&m[1]!=='jadwal_pembelajaran')continue;if(m[2].includes('*')||m[2].includes(profile.role)||(profile.role==='wali_santri'&&m[3]))btn(m[0],()=>show(m),$('menu'))}}
+async function start(){const {data:{session}}=await db.auth.getSession();$('login').hidden=!!session;$('app').hidden=!session;if(!session){profile=null;return;}profile=await query(db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).single());if(profile?.disetujui!==true){$('app').hidden=true;$('login').hidden=false;profile=null;return;}profile.keuangan=false;profile.kepala=false;if(profile.disetujui){const a=await Promise.allSettled([rpc('akses_pengelola_keuangan',{}),rpc('akses_kepala_tpq',{})]);profile.keuangan=a[0].status==='fulfilled'&&a[0].value===true;profile.kepala=a[1].status==='fulfilled'&&a[1].value===true;} $('who').textContent=profile.nama_lengkap+' • '+profile.role+(profile.disetujui?'':' • Menunggu persetujuan');$('menu').replaceChildren();$('tools').replaceChildren();$('content').replaceChildren();$('heading').textContent='Beranda';for(const m of menus){if(['status_syahriyah','status_tagihan_kegiatan','transaksi_kas','ringkasan_kas'].includes(m[1])&&!profile.keuangan&&!(profile.role==='wali_santri'&&m[3]))continue;if(!profile.disetujui&&m[1]!=='jadwal_pembelajaran')continue;if(m[2].includes('*')||m[2].includes(profile.role)||(profile.role==='wali_santri'&&m[3]))btn(m[0],()=>show(m),$('menu'))}}
 $('loginform').onsubmit=async e=>{e.preventDefault();if(wsNav11.busy())return;const end=wsNav11.begin();try{const id=$('identity').value.trim(),password=$('password').value;await query(db.auth.signInWithPassword(id.includes('@')?{email:id,password}:{phone:id.replace(/^0/,'+62'),password}));$('password').value='';msg('');await start()}catch(e){msg(e.message)}finally{end();}};
 $('logout').onclick=async()=>{if(wsNav11.busy())return;const end=wsNav11.begin();try{await query(db.auth.signOut());profile=null;await start()}catch(e){msg(e.message)}finally{end();}};
 function table(rows){$('content').replaceChildren();if(!rows?.length){$('content').textContent='Belum ada data.';return}const keys=Object.keys(rows[0]).filter(k=>!['request_id','created_at','foto_url'].includes(k)),t=el('table'),h=el('tr');keys.forEach(k=>h.append(el('th',k.replaceAll('_',' '))));t.append(h);for(const r of rows){const tr=el('tr');keys.forEach(k=>tr.append(el('td',r[k]==null?'—':typeof r[k]==='object'?JSON.stringify(r[k]):String(r[k]))));t.append(tr)}$('content').append(t)}
@@ -229,9 +229,9 @@ show=async function(m){
 const style3=el('style',`#menu button{min-width:0;font-weight:600} #panel{min-width:0} #content{max-width:100%;overflow-x:auto} #tools{display:flex;flex-wrap:wrap;gap:4px} #msg{color:#175b32;overflow-wrap:anywhere} td{min-width:80px} .p3filter{margin:8px 0} @media print{.p3filter{display:none!important} #content{overflow:visible} td,th{min-width:0;overflow-wrap:anywhere} table{width:100%} }`);document.head.append(style3);
 const tableDasar=table;
 let kamus3={};
-const label3={santri_id:'Nama santri',kelas_id:'Kelas',semester_id:'Semester',mata_pelajaran_id:'Pelajaran',kitab_id:'Kitab',kategori_id:'Kategori',wali_kelas:'Wali kelas',pengajar_id:'Pengajar',petugas_id:'Petugas',role:'Hak akses',disetujui:'Persetujuan'};
+const label3={santri_id:'Nama santri',kelas_id:'Kelas',semester_id:'Semester',mata_pelajaran_id:'Pelajaran',kitab_id:'Kitab',kategori_id:'Kategori',wali_kelas:'Wali kelas',pengajar_id:'Pengajar',petugas_id:'Petugas',role:'Hak akses',disetujui:'Persetujuan',permintaan_peran_14k7:'Permohonan jabatan'};
 const uang3=/^(nominal|tagihan|dibayar|sisa_tagihan|saldo.*|harga.*|omzet.*|laba.*|total_biaya|total_dibayar|total_penjualan|total_pembelian|total_pemasukan|total_pengeluaran)$/i;
-function tampilan3(rows){return rows.map(r=>{const out={};for(const [k,v] of Object.entries(r)){if(['request_id','created_at','foto_url','id','riwayat_kelas_id','nilai_id','prestasi_id','absensi_id','tagihan_id'].includes(k))continue;if(k==='santri_id'&&r.nama_santri)continue;if(k==='kelas_id'&&r.nama_kelas)continue;let value=v;if(v!=null&&kamus3[k])value=kamus3[k][String(v)]??v;if(v!=null&&uang3.test(k)&&Number.isFinite(Number(v)))value=rupiah(v);if(typeof v==='boolean')value=v?'Ya':'Tidak';out[label3[k]||k.replaceAll('_',' ')]=value;}return out;});}
+function tampilan3(rows){return rows.map(r=>{const out={};for(const [k,v] of Object.entries(r)){if(['request_id','created_at','foto_url','id','riwayat_kelas_id','nilai_id','prestasi_id','absensi_id','tagihan_id'].includes(k))continue;if(k==='santri_id'&&r.nama_santri)continue;if(k==='kelas_id'&&r.nama_kelas)continue;let value=v;if(v!=null&&kamus3[k])value=kamus3[k][String(v)]??v;if(v!=null&&uang3.test(k)&&Number.isFinite(Number(v)))value=rupiah(v);if(typeof v==='boolean')value=v?'Ya':'Tidak';if(k==='permintaan_peran_14k7')value=v==='pengajar'?'Pengajar':v==='wali_santri'?'Wali santri':null;out[label3[k]||k.replaceAll('_',' ')]=value;}return out;});}
 table=function(rows){tableDasar(tampilan3(rows||[]));if(!rows?.length)return;const t=$('content').querySelector('table');if(!t)return;const search=el('input');search.className='p3filter';search.placeholder='Cari dalam daftar…';search.setAttribute('aria-label','Cari dalam daftar');search.oninput=()=>{for(const tr of Array.from(t.rows).slice(1))tr.hidden=!tr.textContent.toLowerCase().includes(search.value.toLowerCase())};$('content').prepend(search);};
 const show2=show;
 show=async function(m){
@@ -244,7 +244,7 @@ show=async function(m){
  await show2(m);if(profile!==p||!p.disetujui||$('content').textContent==='Data gagal dimuat.')return;
  const admin=p.role==='admin',s=m[1];
  if(admin&&s==='profiles'){
- const akun=async()=>opts((await read('profiles')).filter(r=>r.role!=='admin'),r=>r.nama_lengkap+' | '+r.role+' | '+(r.disetujui?'Aktif':'Menunggu'));
+ const akun=async()=>opts((await read('profiles')).filter(r=>r.role!=='admin'),r=>r.nama_lengkap+' | '+r.role+' | '+(r.disetujui?'Aktif':'Menunggu')+(r.permintaan_peran_14k7?' | Permohonan: '+(r.permintaan_peran_14k7==='pengajar'?'Pengajar':'Wali santri'):''));
  btn('Persetujuan akun',async()=>form(m,'Persetujuan akun',[['p_user_id','Akun',await akun()],['izin','Izin',[['ya','Setujui'],['tidak','Cabut persetujuan']]]],v=>{if(!confirm('Ubah persetujuan akun?'))throw Error('Dibatalkan');return rpc('atur_izin_akun',{p_user_id:v.p_user_id,p_disetujui:v.izin==='ya'})}));
  btn('Atur jabatan',async()=>form(m,'Jabatan akun',[['p_user_id','Akun',await akun()],['p_role','Jabatan',['pengajar','bendahara','petugas_kitab','pengawas','wali_santri']]],v=>{if(!confirm('Ubah jabatan? Akun perlu disetujui kembali.'))throw Error('Dibatalkan');return rpc('atur_jabatan_akun',v)}));}
  if(admin&&s==='santri')btn('Lepas hubungan wali',async()=>{const r=await read('wali_santri');const a=await read('profiles');form(m,'Lepas hubungan wali',[['p_hubungan_id','Hubungan',opts(r,x=>(kamus3.santri_id?.[x.santri_id]||x.santri_id)+' | '+(a.find(y=>y.id===x.wali_id)?.nama_lengkap||x.wali_id))]],v=>{if(!confirm('Lepas akses wali terhadap santri ini?'))throw Error('Dibatalkan');return rpc('putuskan_hubungan_wali',v)})});
@@ -7587,6 +7587,113 @@ async function kelolaPeriode14K4C(m){
    root.append(d);
  }
  if(!years.length)root.append(el('p','Belum ada tahun pelajaran.'));
+}
+
+// WS.05C.12C.14K.7 — Pendaftaran mandiri; semua akun baru menunggu admin.
+{
+ const visible14k7=(mode)=>{
+   $('loginform').hidden=mode!=='login';
+   $('loginNote14K7').hidden=mode!=='login';
+   $('registerOpen14K7').hidden=mode!=='login';
+   $('registerForm14K7').hidden=mode!=='register';
+   $('pending14K7').hidden=mode!=='pending';
+   $('loginTitle14K7').textContent=mode==='register'?'Daftar akun':mode==='pending'?'Menunggu persetujuan':'Masuk aplikasi';
+ };
+ const clearSecrets14k7=()=>{
+   $('password').value='';
+   $('regPassword14K7').value='';
+   $('regConfirm14K7').value='';
+ };
+ const publicStatus14k7=(text,error=false)=>{
+   const p=$('loginStatus14K7');p.textContent=text||'';p.classList.toggle('error14k7',error);
+ };
+ const toLogin14k7=()=>{
+   clearSecrets14k7();visible14k7('login');publicStatus14k7('');
+ };
+ $('registerOpen14K7').onclick=()=>{
+   if(wsNav11.busy())return;
+   clearSecrets14k7();msg('');publicStatus14k7('');visible14k7('register');$('regName14K7').focus();
+ };
+ $('registerBack14K7').onclick=()=>{if(!wsNav11.busy())toLogin14k7();};
+
+ $('registerForm14K7').onsubmit=async e=>{
+   e.preventDefault();
+   if(wsNav11.busy())return;
+   const b=$('registerSubmit14K7'),back=$('registerBack14K7');
+   const name=$('regName14K7').value.trim(),email=$('regEmail14K7').value.trim();
+   const hp=$('regPhone14K7').value.trim().replace(/[\s()-]/g,'');
+   const requested=$('regRole14K7').value,password=$('regPassword14K7').value;
+   if(!name||name.length>100){publicStatus14k7('Isi nama lengkap, maksimal 100 karakter.',true);return;}
+   if(!/^\+?[0-9]{8,15}$/.test(hp)){publicStatus14k7('Nomor HP belum valid. Contoh: 081234567890.',true);return;}
+   if(!['pengajar','wali_santri'].includes(requested)){publicStatus14k7('Pilih jenis permohonan akun.',true);return;}
+   if(password.length<10||password!==$('regConfirm14K7').value){publicStatus14k7('Password minimal 10 karakter dan kedua password harus sama.',true);return;}
+   const end=wsNav11.begin();b.disabled=back.disabled=true;msg('');publicStatus14k7('Mengirim permohonan…');
+   try{
+      // Jangan mengirim role, persetujuan, atau identitas pemilik dari browser.
+      const redirect=new URL('./',location.href);redirect.search='';redirect.hash='';
+      const {data,error}=await db.auth.signUp({
+         email,password,options:{emailRedirectTo:redirect.href,data:{nama_lengkap:name,no_hp:hp,permintaan_peran_14k7:requested}}
+      });
+      if(error)throw error;
+      if(!data?.user)throw Error('Permohonan belum dapat dikonfirmasi.');
+      // Meski Auth mengembalikan sesi, pendaftaran bukan persetujuan.
+      if(data.session){await query(db.auth.signOut({scope:'local'}));}
+      profile=null;
+      $('registerForm14K7').reset();
+      $('identity').value=email;
+      toLogin14k7();
+      publicStatus14k7(data.session?'Permohonan diterima. Masuk kembali untuk memeriksa status persetujuan admin.':'Jika pendaftaran diterima, buka email konfirmasi (periksa folder spam), lalu masuk. Admin tetap harus menyetujui akun.');
+   }catch(err){
+      // Jangan menampilkan kredensial atau detail provider ke pengguna.
+      const code=String(err?.code||'');
+      const help=code==='weak_password'?'Gunakan password yang lebih kuat.':code==='over_email_send_rate_limit'||code==='over_request_rate_limit'?'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.':code==='signup_disabled'?'Pendaftaran belum diaktifkan. Hubungi admin TPQ.':'Permohonan belum dapat dipastikan. Periksa email, koneksi, dan hubungi admin jika masih gagal.';
+      publicStatus14k7(help,true);
+   }finally{clearSecrets14k7();b.disabled=back.disabled=false;end();}
+ };
+ const startBefore14k7=start;
+ // Periksa persetujuan sebelum memanggil rangkaian pemuatan modul lama. Akun
+ // pending tidak pernah membuka menu internal. Kebijakan server tetap wajib.
+ start=async function(){
+    $('app').hidden=true;
+    profile=null;
+    const {data,error}=await db.auth.getSession();
+    if(error){$('login').hidden=false;visible14k7('login');throw error;}
+    const session=data?.session;
+    if(!session){$('login').hidden=false;toLogin14k7();return;}
+    $('login').hidden=false;visible14k7('pending');
+    $('pendingText14K7').textContent='Memeriksa status persetujuan akun…';
+    const {data:p,error:err}=await db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).maybeSingle();
+    if(err||!p){
+      $('pendingText14K7').textContent='Profil belum dapat diperiksa. Coba periksa kembali atau hubungi admin TPQ.';
+      return;
+    }
+    if(p.disetujui!==true){
+      $('pendingText14K7').textContent='Assalamu’alaikum, '+p.nama_lengkap+'. Akun Anda belum disetujui. Hubungi admin TPQ untuk verifikasi identitas dan penetapan akses.';
+      $('menu').replaceChildren();$('tools').replaceChildren();$('content').replaceChildren();
+      return;
+    }
+    // Jangan jalankan modul lama jika status berubah ketika halaman dimuat.
+    try{
+      await startBefore14k7();
+      if(profile?.disetujui!==true){
+        profile=null;$('app').hidden=true;$('login').hidden=false;visible14k7('pending');
+        $('pendingText14K7').textContent='Persetujuan akun belum tersedia. Hubungi admin TPQ.';
+      }
+    }catch(err){
+      profile=null;$('app').hidden=true;$('login').hidden=false;visible14k7('pending');
+      $('pendingText14K7').textContent='Gagal memuat akun. Coba periksa kembali atau hubungi admin.';
+    }
+ };
+ $('pendingRefresh14K7').onclick=async()=>{
+    if(wsNav11.busy())return;
+    const end=wsNav11.begin();try{await start();}catch(e){publicStatus14k7('Status belum dapat diperiksa.',true);}finally{end();}
+ };
+ $('pendingLogout14K7').onclick=async()=>{
+    if(wsNav11.busy())return;
+    const end=wsNav11.begin();
+    try{await query(db.auth.signOut({scope:'local'}));profile=null;msg('');await start();}
+    catch(e){publicStatus14k7('Belum berhasil keluar. Coba kembali.',true);}finally{end();}
+ };
 }
 
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
