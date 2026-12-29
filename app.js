@@ -1,4 +1,30 @@
 const $=id=>document.getElementById(id), msg=t=>$('msg').textContent=t||'';
+// WS.05C.12C.14K.7C — capture recovery before Supabase consumes the URL.
+const ws14k7cRecovery=(()=>{
+ const key='alfalah.14k7c.recovery';
+ const u=new URL(location.href),h=new URLSearchParams(u.hash.slice(1));
+ const incoming=h.get('type')==='recovery'||u.searchParams.get('type')==='recovery';
+ const fault=h.has('error_code')||h.has('error_description')||u.searchParams.has('error_code')||u.searchParams.has('error_description');
+ let bound=null,active=incoming||fault,finished=false;
+ // Store only the UI gate and non-secret session identifiers. Never store tokens/passwords here.
+ try{const x=JSON.parse(sessionStorage.getItem(key)||'null');if(x?.active&&!incoming&&!fault){active=true;bound=x.bound||null;}}catch(_){}
+ function persist(){try{if(active)sessionStorage.setItem(key,JSON.stringify({active:true,bound}));else sessionStorage.removeItem(key);}catch(_){}}
+ function lock(){document.documentElement.classList.toggle('ws14k7c-lock',active);}
+ function binding(s){
+   try{
+     const p=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+     const id=JSON.parse(atob(p)).session_id;
+     return typeof id==='string'&&id&&s.user?.id?{user:s.user.id,id}:null;
+   }catch(_){return null;}
+ }
+ function valid(s){const b=binding(s);return active&&!!bound&&!!b&&b.user===bound.user&&b.id===bound.id;}
+ function accept(s){bound=binding(s);active=true;finished=false;persist();lock();}
+ function clear(){active=false;bound=null;finished=true;persist();lock();}
+ function invalidate(){bound=null;persist();}
+ lock();persist();
+ return {incoming,fault,get active(){return active;},get finished(){return finished;},get bound(){return bound;},accept,valid,clear,invalidate};
+})();
+
 const db=window.supabase.createClient('https://etsxvzyazrinfnbjkaez.supabase.co','sb_publishable_PqHKlN0yBBERIYOST82cVQ_Ba7jZU0-');
 let profile; const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e};
 const staff=['admin','pengajar'],ops=['admin','pengajar','bendahara'];
@@ -7607,7 +7633,10 @@ async function kelolaPeriode14K4C(m){
    $('registerOpen14K7').hidden=mode!=='login';
    $('registerForm14K7').hidden=mode!=='register';
    $('pending14K7').hidden=mode!=='pending';
-   $('loginTitle14K7').textContent=mode==='register'?'Daftar akun':mode==='pending'?'Menunggu persetujuan':'Masuk aplikasi';
+   $('forgotOpen14K7C').hidden=mode!=='login';
+   $('forgotForm14K7C').hidden=mode!=='forgot';
+   $('recovery14K7C').hidden=mode!=='recovery';
+   $('loginTitle14K7').textContent=mode==='register'?'Daftar akun':mode==='pending'?'Menunggu persetujuan':mode==='forgot'?'Lupa password':mode==='recovery'?'Buat password baru':'Masuk aplikasi';
  };
  const clearSecrets14k7=()=>{
    $('password').value='';
@@ -7661,6 +7690,133 @@ async function kelolaPeriode14K4C(m){
       publicStatus14k7(help,true);
    }finally{clearSecrets14k7();b.disabled=back.disabled=false;end();}
  };
+ // WS.05C.12C.14K.7C — forgot password and verified-recovery screens.
+ let forgotOpen14k7c=false, recoverySaved14k7c=false;
+ const recovery=ws14k7cRecovery;
+ const setRecoveryStatus=(t,error=false)=>{
+   const p=$('recoveryStatus14K7C');p.textContent=t||'';p.classList.toggle('error14k7',error);
+ };
+ const recoveryURL=()=>{const u=new URL('./',location.href);u.hash='';u.search='';return u.href;};
+ const recoveryError=err=>{
+   const code=String(err?.code||'');
+   if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||err?.status===429)return 'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.';
+   if(code==='weak_password')return 'Gunakan password yang lebih kuat.';
+   if(code==='same_password')return 'Gunakan password baru yang berbeda.';
+   if(code==='reauthentication_needed'||code==='reauthentication_not_valid'||code==='current_password_required')return 'Supabase meminta verifikasi tambahan. Hubungi admin TPQ.';
+   if(['otp_expired','session_not_found','refresh_token_not_found','bad_jwt'].includes(code))return 'Tautan atau sesi tidak valid. Minta email pemulihan baru.';
+   return 'Proses belum berhasil. Periksa koneksi atau hubungi admin TPQ.';
+ };
+ const requestRecovery=async email=>{
+   const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:recoveryURL()});
+   // Do not reveal whether an address has a registered account.
+   if(error&&!['user_not_found','email_not_confirmed'].includes(String(error.code||'')))throw error;
+ };
+ const showForgot=()=>{
+   forgotOpen14k7c=true;clearSecrets14k7();msg('');publicStatus14k7('');
+   visible14k7('forgot');$('forgotEmail14K7C').value=$('identity').value.includes('@')?$('identity').value.trim():'';
+   $('forgotEmail14K7C').focus();
+ };
+ $('forgotOpen14K7C').onclick=()=>{if(!wsNav11.busy()&&!recovery.active)showForgot();};
+ $('forgotBack14K7C').onclick=()=>{if(!wsNav11.busy()){forgotOpen14k7c=false;toLogin14k7();}};
+ $('forgotForm14K7C').onsubmit=async e=>{
+   e.preventDefault();if(wsNav11.busy()||recovery.active)return;
+   const email=$('forgotEmail14K7C').value.trim(),b=$('forgotSubmit14K7C'),back=$('forgotBack14K7C');
+   if(!email||!$('forgotEmail14K7C').checkValidity())return;
+   const end=wsNav11.begin();b.disabled=back.disabled=true;publicStatus14k7('Mengirim permintaan…');
+   try{
+     await requestRecovery(email);$('identity').value=email;
+     publicStatus14k7('Jika email terdaftar dan memenuhi syarat, tautan pemulihan akan dikirim. Periksa kotak masuk dan spam. Gunakan tautan terbaru.');
+   }catch(e){publicStatus14k7(recoveryError(e),true);}finally{b.disabled=back.disabled=false;end();}
+ };
+ function cleanRecoveryURL(){
+   const u=new URL(location.href),h=new URLSearchParams(u.hash.slice(1));
+   if(['access_token','refresh_token','error_code','error_description','type'].some(k=>h.has(k)))u.hash='';
+   for(const k of ['code','error','error_code','error_description','type'])u.searchParams.delete(k);
+   if(u.href!==location.href)history.replaceState(history.state,'',u.href);
+ }
+ function renderRecovery(s){
+   profile=null;$('app').hidden=true;$('login').hidden=false;forgotOpen14k7c=false;
+   visible14k7('recovery');clearSecrets14k7();publicStatus14k7('');
+   const allowed=recovery.valid(s)&&!recoverySaved14k7c;
+   $('recoveryForm14K7C').hidden=!allowed;
+   $('recoveryAccount14K7C').textContent=allowed?(s.user.email||'Akun yang terverifikasi'):'';
+   $('recoveryExit14K7C').textContent=recoverySaved14k7c?'Kembali ke masuk':'Batalkan dan kembali ke masuk';
+   setRecoveryStatus(recoverySaved14k7c?'Password sudah diperbarui. Keluar dari sesi pemulihan sebelum masuk kembali.':allowed?'Buat password baru untuk akun Ebook Alfalah ini.':'Tautan pemulihan tidak valid atau sudah kedaluwarsa. Kembali ke masuk dan minta tautan baru.',!allowed&&!recoverySaved14k7c);
+   $('menu').replaceChildren();$('tools').replaceChildren();$('content').replaceChildren();
+   cleanRecoveryURL();
+ }
+ async function exitRecovery(){
+   // Sign out of recovery before allowing the normal login/approval flow.
+   const {error}=await db.auth.signOut({scope:recoverySaved14k7c?'global':'local'});
+   if(error&&error.code!=='session_not_found'&&error.name!=='AuthSessionMissingError')throw error;
+   const {data,error:sessionError}=await db.auth.getSession();
+   if(sessionError||data?.session)throw Error('Sesi belum ditutup.');
+   recovery.clear();forgotOpen14k7c=false;recoverySaved14k7c=false;
+   $('recoveryForm14K7C').reset();$('recoveryForm14K7C').hidden=true;cleanRecoveryURL();
+   await start();
+ }
+ $('recoveryExit14K7C').onclick=async()=>{
+   if(wsNav11.busy())return;
+   const end=wsNav11.begin();$('recoveryExit14K7C').disabled=true;
+   try{const saved=recoverySaved14k7c;await exitRecovery();publicStatus14k7(saved?'Password berhasil diubah. Silakan masuk dengan password baru.':'Silakan minta tautan pemulihan baru jika diperlukan.');}
+   catch(e){setRecoveryStatus('Belum berhasil menutup sesi. Coba lagi setelah koneksi tersedia.',true);}
+   finally{$('recoveryExit14K7C').disabled=false;end();}
+ };
+ $('recoveryForm14K7C').onsubmit=async e=>{
+   e.preventDefault();if(wsNav11.busy()||!recovery.active||recoverySaved14k7c)return;
+   const form=$('recoveryForm14K7C'),b=$('recoverySubmit14K7C'),exit=$('recoveryExit14K7C');
+   const password=$('newPassword14K7C').value,confirm=$('confirmPassword14K7C').value;
+   if(password.length<10||password!==confirm){setRecoveryStatus('Password minimal 10 karakter dan kedua isian harus sama.',true);return;}
+   const end=wsNav11.begin();b.disabled=exit.disabled=true;setRecoveryStatus('Menyimpan password…');
+   try{
+      const {data,error}=await db.auth.getSession();
+      if(error||!recovery.valid(data?.session))throw {code:'session_not_found'};
+      const {data:verified,error:verifyError}=await db.auth.getUser();
+      if(verifyError||!verified?.user||verified.user.id!==recovery.bound?.user)throw {code:'session_not_found'};
+      // Recheck binding after the network call; a different tab may have changed the session.
+      const check=await db.auth.getSession();
+      if(check.error||!recovery.valid(check.data?.session))throw {code:'session_not_found'};
+      const updated=await db.auth.updateUser({password});
+      if(updated.error)throw updated.error;
+      if(updated.data?.user?.id!==verified.user.id)throw Error('Akun tidak terkonfirmasi.');
+      recoverySaved14k7c=true;form.reset();form.hidden=true;
+      $('recoveryExit14K7C').textContent='Kembali ke masuk';
+      setRecoveryStatus('Password berhasil diubah. Menutup sesi…');
+      try{await exitRecovery();publicStatus14k7('Password berhasil diubah. Silakan masuk dengan password baru.');}
+      catch(_){setRecoveryStatus('Password sudah diubah, tetapi sesi belum berhasil ditutup. Tekan Kembali ke masuk untuk mencoba lagi.',true);}
+   }catch(e){setRecoveryStatus(recoveryError(e),true);}
+   finally{form.reset();b.disabled=exit.disabled=false;end();}
+ };
+ // Profile change uses the same verified email recovery path. Never ask the admin for another user's password.
+ $('profilePassword14K7C').onclick=async()=>{
+   if(wsNav11.busy()||!profile?.disetujui||$('app').hidden||recovery.active)return;
+   const actor=profile.id,end=wsNav11.begin(),button=$('profilePassword14K7C'),out=$('profilePasswordStatus14K7C');
+   button.disabled=true;out.textContent='Memeriksa akun…';
+   try{
+      const {data,error}=await db.auth.getUser();
+      if(error||data?.user?.id!==actor||profile?.id!==actor)throw {code:'session_not_found'};
+      const email=data.user.email;
+      if(!email||!data.user.email_confirmed_at){out.textContent='Akun ini belum memiliki email terverifikasi. Hubungi admin TPQ.';return;}
+      if(!await alfalahConfirm('Kirim tautan ganti password ke email akun Anda ('+email+')? Anda tidak perlu mengingat password lama.')){out.textContent='Permintaan dibatalkan.';return;}
+      const now=await db.auth.getSession();
+      if(now.error||now.data?.session?.user?.id!==actor||profile?.id!==actor||recovery.active)throw {code:'session_not_found'};
+      await requestRecovery(email);
+      out.textContent='Periksa email Anda (termasuk spam). Buka tautan terbaru untuk membuat password baru.';
+   }catch(e){out.textContent=recoveryError(e);}finally{button.disabled=false;end();}
+ };
+ // Callback is synchronous; SDK calls happen only after this event callback returns.
+ db.auth.onAuthStateChange((event,s)=>{
+   if(event==='PASSWORD_RECOVERY'){
+      recovery.accept(s);profile=null;$('app').hidden=true;
+      // Handles the case where the SDK delivers the event after the first start().
+      setTimeout(function refresh(){
+        if(!recovery.active)return;
+        if(wsNav11.busy()){setTimeout(refresh,60);return;}
+        start().catch(()=>setRecoveryStatus('Sesi pemulihan belum dapat diperiksa.',true));
+      },0);
+   }else if(recovery.active&&event==='SIGNED_OUT'&&!recoverySaved14k7c){recovery.invalidate();}
+ });
+
  const startBefore14k7=start;
  // Periksa persetujuan sebelum memanggil rangkaian pemuatan modul lama. Akun
  // pending tidak pernah membuka menu internal. Kebijakan server tetap wajib.
@@ -7668,6 +7824,18 @@ async function kelolaPeriode14K4C(m){
     $('app').hidden=true;
     profile=null;
     const {data,error}=await db.auth.getSession();
+    // Fail closed on a recovery/error URL before any operational query.
+    if(recovery.active){
+      // SDK initialization may notify PASSWORD_RECOVERY on its next task.
+      if(recovery.incoming&&!recovery.bound&&!recovery.fault&&!error){
+        for(let i=0;i<20&&!recovery.bound;i++)await new Promise(r=>setTimeout(r,50));
+      }
+      let verifiedSession=data?.session;
+      if(!error&&recovery.bound){
+        const fresh=await db.auth.getSession();verifiedSession=fresh.error?null:fresh.data?.session;
+      }
+      renderRecovery(error?null:verifiedSession);return;
+    }
     if(error){$('login').hidden=false;visible14k7('login');throw error;}
     const session=data?.session;
     if(!session){
@@ -7675,9 +7843,12 @@ async function kelolaPeriode14K4C(m){
       if(requestedRegister14k7){
         // Jangan reset input jika start() dipanggil ulang saat pengguna mengisi.
         visible14k7('register');
-      }else toLogin14k7();
+      }else if(forgotOpen14k7c){visible14k7('forgot');}
+      else toLogin14k7();
       return;
     }
+    forgotOpen14k7c=false;
+    $('profilePasswordStatus14K7C').textContent='';
     $('login').hidden=false;visible14k7('pending');
     $('pendingText14K7').textContent='Memeriksa status persetujuan akun…';
     const {data:p,error:err}=await db.from('profiles').select('id,nama_lengkap,role,disetujui,pemilik_aplikasi').eq('id',session.user.id).maybeSingle();
