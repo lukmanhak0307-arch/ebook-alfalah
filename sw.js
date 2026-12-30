@@ -1,13 +1,12 @@
 self.addEventListener('install', event => {
   self.skipWaiting();
 });
-
 self.addEventListener('activate', event => {
   event.waitUntil(self.clients.claim());
 });
-
 self.addEventListener('fetch', event => {
-  if (event.request.method === 'GET') {
-    event.respondWith(fetch(event.request));
+  const url = new URL(event.request.url);
+  if (event.request.method === 'GET' && url.origin === 'https://etsxvzyazrinfnbjkaez.supabase.co') {
+    event.respondWith(fetch(event.request, {cache: 'no-store'}));
   }
 });
