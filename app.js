@@ -7885,6 +7885,70 @@ async function kelolaPeriode14K4C(m){
  };
 }
 
+// WS.05C.12C.14K.9B — dashboard baca saja; RLS dan RPC lama tetap berlaku.
+{
+ const title='Dashboard Keuangan', oldStart=start;
+ const css=el('style',`#afDash9{color:#153d32;background:#f4f7f5;padding:clamp(10px,2vw,24px);border-radius:18px;font:14px/1.5 system-ui,sans-serif}#afDash9 *{box-sizing:border-box}#afDash9 .hero{background:linear-gradient(125deg,#073c30,#17654e);color:white;border-radius:16px;padding:24px;border-bottom:3px solid #c9a65d}#afDash9 .hero h2{color:white;margin:5px 0;font-size:clamp(22px,4vw,34px)}#afDash9 .gold{color:#f1d594;letter-spacing:1.5px;font-size:11px}#afDash9 .filters{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}#afDash9 .filters label{flex:1 1 145px;min-width:0}#afDash9 select{width:100%;color:#153d32;background:white}#afDash9 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px;margin:14px 0}#afDash9 .metric{background:white;border:1px solid #dce7df;border-top:3px solid #b99449;border-radius:12px;padding:15px;box-shadow:0 4px 14px #123c3010;min-width:0}#afDash9 .metric strong{display:block;font-size:clamp(17px,2.5vw,25px);overflow-wrap:anywhere;color:#104b39}#afDash9 .section{background:white;border:1px solid #dce7df;border-radius:14px;padding:16px;margin:14px 0;overflow:auto}#afDash9 h3{color:#104b39;margin:0 0 12px}#afDash9 table{width:100%;border-collapse:collapse;font-size:13px}#afDash9 th{background:#104b39;color:white}#afDash9 td,#afDash9 th{padding:8px;white-space:normal}#afDash9 .bar{height:10px;border-radius:8px;background:#e6eee9;overflow:hidden;margin:5px 0}#afDash9 .bar i{display:block;height:100%;background:#16815d}#afDash9 .bar.out i{background:#bd9250}#afDash9 .note{color:#50675d;font-size:12px}#afDash9 .printkop{display:none}@media print{#afDash9{background:white;padding:0;color:#111}#afDash9 .filters,#afDash9 .hero{display:none}#afDash9 .printkop{display:flex}#afDash9 .metric,#afDash9 .section{box-shadow:none;break-inside:avoid}#afDash9 table{font-size:10px}#afDash9 .section{overflow:visible;break-inside:auto}}`);document.head.append(css);
+ const allowed=()=>profile?.disetujui===true&&profile.keuangan===true&&!$('app').hidden;
+ const num=v=>{const n=Number(v);if(v==null||!Number.isSafeInteger(n))throw Error('Nilai laporan tidak valid.');return n;};
+ const sum=(a,k)=>a.reduce((s,r)=>num(s+num(r[k])),0);
+ const monthLabel=p=>new Date(p+'-01T12:00:00+07:00').toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
+ function block(p,c,t){const d=el('div');d.className=c;if(t)d.append(el('h3',t));p.append(d);return d;}
+ function cards(p,items){const d=block(p,'cards');for(const [l,v] of items){const x=block(d,'metric');x.append(el('span',l),el('strong',v));}}
+ function tbl(p,headers,rows){const t=el('table'),h=t.createTHead().insertRow();headers.forEach(x=>h.append(el('th',x)));const b=t.createTBody();for(const r of rows){const tr=b.insertRow();r.forEach(x=>tr.append(el('td',String(x??'—'))));}p.append(t);}
+ function select(p,label,options,value){const l=el('label',label),s=el('select');for(const [v,t] of options)s.append(new Option(t,v));if(value!=null)s.value=value;l.append(s);p.append(l);return s;}
+ function bars(p,rows,max){for(const [label,a,b] of rows){p.append(el('div',label+' • '+rupiah(a)+(b==null?'':' / '+rupiah(b))));for(const [v,c] of [[a,'bar'],[b,'bar out']]){if(v==null)continue;const d=block(p,c),i=el('i');i.style.width=Math.max(0,Math.min(100,max?v/max*100:0))+'%';d.append(i);}}}
+ async function open(){
+  if(!allowed()||await rpc('akses_laporan_keuangan',{})!==true)throw Error('Akses dashboard ditolak.');
+  const owner=profile,kitab=owner.role==='admin'||owner.kepala===true;
+  $('heading').textContent=title;$('tools').replaceChildren();$('content').replaceChildren();
+  const root=block($('content'),'');root.id='afDash9';const active=()=>profile===owner&&allowed()&&root.isConnected;
+  btn('Muat ulang',open);btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));
+  const print=btn('Cetak / Simpan PDF',()=>window.print());print.disabled=true;
+  const hero=block(root,'hero');hero.append(el('div','TPQ MUSLIMAT NU ALFALAH'),el('h2',title),el('div','Ringkasan kas dan monitoring pembayaran'));hero.firstChild.className='gold';
+  const controls=block(root,'filters noprint'),result=block(root,'');result.textContent='Memuat data…';$('panel').scrollIntoView({block:'start'});
+  try{
+   const read9=(n,c='*')=>readRowsWS14C(n,c,q=>q,[],active);
+   const [cash,cat,ks,stock,classes,students,hist,sem,programs,sy,kt,raw,setting]=await Promise.all([read9('laporan_kas_bulanan'),read9('rekap_kategori_kas_bulanan'),kitab?read9('laporan_kas_kitab_bulanan'):[],kitab?read9('laporan_stok_kitab'):[],read9('kelas','id,nama_kelas'),read9('santri','id,nama_lengkap,status,kelas_id'),read9('riwayat_kelas_santri','id,santri_id,kelas_id,semester_id'),read9('semester'),read9('program_tagihan'),read9('status_syahriyah'),read9('status_tagihan_kegiatan'),read9('tagihan_kegiatan','id,program_id'),pengaturan4E()]);
+   if(!active())return;
+   const mode=select(controls,'Bagian',[['tpq','Kas TPQ'],...(kitab?[['kitab','Kas Kitab']]:[]),['pay','Monitoring pembayaran']]);
+   const months=[...new Set([...cash,...ks].map(r=>r.periode.slice(0,7)).concat(today().slice(0,7)))].sort().reverse();
+   const period=select(controls,'Bulan',months.map(p=>[p,monthLabel(p)]));
+   const type=select(controls,'Jenis pembayaran',[['sy','Syahriyah'],...programs.map(p=>['p'+p.id,p.nama+' • '+(sem.find(s=>String(s.id)===String(p.semester_id))?.nama||'')+' '+(sem.find(s=>String(s.id)===String(p.semester_id))?.tanggal_mulai||'')])]);
+   const cl=select(controls,'Kelas',[['','Semua kelas'],...classes.map(c=>[String(c.id),'Kelas '+c.nama_kelas]),['?','Kelas belum tercatat']]);
+   function render(){if(!active())return;print.disabled=true;result.replaceChildren();try{
+    const kop=block(result,'kop6c printkop');kop.append(...window.isiKopAlfalah(setting));result.append(el('h3',mode.options[mode.selectedIndex].text+' — '+monthLabel(period.value)));
+    type.parentElement.hidden=cl.parentElement.hidden=mode.value!=='pay';period.parentElement.hidden=mode.value==='pay'&&type.value!=='sy';
+    if(mode.value!=='pay'){
+     const book=mode.value==='kitab',all=book?ks:cash,r=all.find(x=>x.periode.slice(0,7)===period.value);if(!r){result.append(el('p','Laporan periode belum tersedia.'));return;}
+     const inkey=book?'total_penerimaan':'pemasukan',outkey=book?'total_pembelian':'pengeluaran';
+     cards(result,[['Saldo awal',rupiah(num(r.saldo_awal))],['Penerimaan',rupiah(num(r[inkey]))],['Pengeluaran',rupiah(num(r[outkey]))],['Saldo akhir',rupiah(num(r.saldo_akhir))]]);
+     const trend=all.filter(x=>x.periode.slice(0,7)<=period.value).sort((a,b)=>a.periode.localeCompare(b.periode)).slice(-6);bars(block(result,'section','Tren kas • penerimaan / pengeluaran'),trend.map(x=>[monthLabel(x.periode.slice(0,7)),num(x[inkey]),num(x[outkey])]),Math.max(0,...trend.flatMap(x=>[num(x[inkey]),num(x[outkey])])));
+     if(book){cards(result,[['Omzet',rupiah(num(r.omzet_penjualan))],['Harga pokok',rupiah(num(r.harga_pokok_terjual))],['Laba kotor',rupiah(num(r.laba_kotor))],['Uang muka PSB akhir',rupiah(num(r.uang_muka_akhir))]]);tbl(block(result,'section','Stok kitab saat ini (bukan stok historis)'),['Kitab','Tersedia','Inventaris'],stock.map(x=>[x.nama,x.stok_tersedia,x.stok_inventaris]));}
+     else{const c=cat.filter(x=>x.periode.slice(0,7)===period.value);for(const j of ['pemasukan','pengeluaran']){const a=c.filter(x=>x.jenis===j);bars(block(result,'section','Komposisi '+j),a.map(x=>[x.nama_kategori,num(x.total_nominal)]),sum(a,'total_nominal'));if(!a.length)result.lastChild.append(el('p','Belum ada transaksi.'));}}
+    }else{
+     const isSy=type.value==='sy',p=programs.find(x=>'p'+x.id===type.value),[y,m]=period.value.split('-').map(Number),end=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10),begin=period.value+'-01';
+     const semesters=isSy?sem.filter(s=>s.tanggal_mulai<=end&&s.tanggal_selesai>=begin):sem.filter(s=>String(s.id)===String(p?.semester_id));
+     if(semesters.length!==1){result.append(el('p','Semester untuk periode ini tidak tunggal atau belum tersedia.'));return;}
+     const sid=String(semesters[0].id),map=new Map(),rawIds=new Set(raw.filter(x=>String(x.program_id)===String(p?.id)).map(x=>String(x.id)));
+     const bills=isSy?sy.filter(x=>Number(x.tahun)===y&&Number(x.bulan)===m):kt.filter(x=>rawIds.has(String(x.tagihan_id)));
+     for(const h of hist.filter(x=>String(x.semester_id)===sid)){const id=String(h.santri_id);if(map.has(id))throw Error('Riwayat kelas ganda; periksa data.');map.set(id,{id,k:String(h.kelas_id),b:null});}
+     for(const b of bills){const id=String(b.santri_id);if(!map.has(id))map.set(id,{id,k:'?',b:null});if(map.get(id).b)throw Error('Tagihan ganda pada periode/program.');map.get(id).b=b;}
+     const rows=[...map.values()].map(x=>{const s=students.find(s=>String(s.id)===x.id);if(!s)throw Error('Data santri tidak tersedia.');const t=x.b?num(x.b.tagihan):0,d=x.b?num(x.b.dibayar):0;if(t<0||d<0||d>t)throw Error('Nominal tagihan tidak konsisten.');return {...x,n:s.nama_lengkap,t,d,sisa:t-d,status:!x.b?'Belum ditagih':d>=t?'Lunas':d>0?'Cicilan':'Belum bayar'};}).filter(x=>!cl.value||x.k===cl.value);
+     const statuses=['Lunas','Cicilan','Belum bayar','Belum ditagih'],count=(a,s)=>a.filter(x=>x.status===s).length;
+     cards(result,statuses.map(s=>[s,String(count(rows,s))+' santri']));cards(result,[['Total tagihan',rupiah(sum(rows,'t'))],['Dibayar',rupiah(sum(rows,'d'))],['Sisa tagihan',rupiah(sum(rows,'sisa'))]]);
+     result.append(el('p','Program: '+(isSy?'Syahriyah '+monthLabel(period.value):p.nama)+' • Semester '+semesters[0].nama+' • Berdasarkan riwayat kelas semester. Belum ditagih tidak berarti menunggak. Pembayaran kumulatif hingga saat data dimuat.'));
+     tbl(block(result,'section','Rekap per kelas'),['Kelas','Total','Lunas','Cicil','Belum bayar','Belum ditagih'],[...classes.map(c=>[String(c.id),c.nama_kelas]),['?','Belum tercatat']].filter(([id])=>!cl.value||id===cl.value).map(([id,n])=>{const a=rows.filter(x=>x.k===id);return [n,a.length,...statuses.map(s=>count(a,s))];}));
+     tbl(block(result,'section','Rincian santri'),['Nama','Kelas','Status','Tagihan','Dibayar','Sisa'],rows.sort((a,b)=>a.n.localeCompare(b.n,'id')).map(x=>[x.n,classes.find(c=>String(c.id)===x.k)?.nama_kelas||'—',x.status,rupiah(x.t),rupiah(x.d),rupiah(x.sisa)]));if(!rows.length)result.append(el('p','Belum ada data santri untuk pilihan ini.'));
+    }
+    const note=el('p','Data dibaca dari laporan database. Dimuat '+new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB.');note.className='note';result.append(note);print.disabled=false;
+   }catch(e){result.replaceChildren(el('p','Dashboard belum dapat ditampilkan: '+e.message));}}
+   for(const s of [mode,period,type,cl])s.onchange=render;render();
+  }catch(e){if(active())result.textContent='Gagal memuat dashboard: '+e.message;}
+ }
+ start=async function(){await oldStart();if(allowed()&&!$('menu').querySelector('[data-af-dash9]')){const b=btn(title,open,$('menu'));b.dataset.afDash9='1';}};
+}
+
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
 {
   const showSebelumWS12C11=show,startSebelumWS12C11=start;
