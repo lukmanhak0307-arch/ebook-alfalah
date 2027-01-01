@@ -4829,7 +4829,37 @@ async function halamanSurat6c3(paper,mode='manual',approval=null){
   const signs=body.querySelectorAll('.signs6h1 > div');if(mode!=='kosong'){for(let i=0;i<2;i++){const x=M+(R-M)*(i?0.76:0.24);txt(signs[i].children[0].textContent,x,y,true,'center');txt(signs[i].children[1].textContent,x,y+145,false,'center');}y+=205;}
   font(size,false,family);for(const l of lines(notes,R-M)){txt(l,M,y);y+=lh;}txt(body.querySelector('.start6h1').textContent,M,y);ctx.restore();return pages;
  }
- for(const n of paper.children){if(n===header)continue;if(n.matches('.foto6h')){if(y+500>H-M)baru();const im=n.querySelector('img');const fw=354,fh=472,x=R-fw;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(x,y,fw,fh);if(im){await im.decode();ctx.drawImage(im,x,y,fw,fh);}else{font(14);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Foto 3 × 4',x+fw/2,y+fh/2);}y+=fh+25;continue;}if(n.matches('.batal6l4')){block(n.textContent,{bold:true,align:'center',color:'#a00000',size:22});continue;}if(n.matches('.judul6h')){block(n.textContent,{bold:true,align:'center',size:18,gap:8});continue;}if(n.matches('.meta6c5')){aligned(n,false);y+=12*S;}else if(n.matches('.sign6c')){if(mode==='kosong')continue;if(mode==='elektronik'){if(!approval)throw Error('QR belum disetujui.');if(y+670>H-M)baru();const qr=ws14hQR(approval.token),size=380;ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,R-size,y,size,size);ctx.imageSmoothingEnabled=true;const x=R-size-35;block('Disetujui secara elektronik (internal)',{size:14,bold:true,left:W/2,right:x,align:'right',gap:0});block(approval.nama,{size:14,bold:true,left:W/2,right:x,align:'right',gap:0});block(ws14hDate(approval.waktu),{size:12,left:W/2,right:x,align:'right',gap:0});block('Kode: '+approval.token.slice(-8).toUpperCase(),{size:11,left:W/2,right:x,align:'right',gap:0});block('Pindai QR untuk memeriksa registrasi. Bukan TTE tersertifikasi.',{size:11,left:W/2,right:x,align:'right',gap:0});y+=size;continue;}const a=[...n.children].map(x=>x.textContent);if(y+420>H-M)baru();block(a[0],{align:'center',left:W/2,gap:0});block(a[1],{align:'center',left:W/2,gap:55});block(a[2],{align:'center',left:W/2,bold:true});}else if(n.matches('.isi6c')){for(const part of n.children){if(part.matches('.rincian6c4'))aligned(part,true);else block(part.textContent,{gap:0,align:'justify'});}y+=22*S;}else block(n.textContent,{gap:12});}
+ for(const n of paper.children){if(n===header)continue;if(n.matches('.foto6h')){if(y+500>H-M)baru();const im=n.querySelector('img');const fw=354,fh=472,x=R-fw;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(x,y,fw,fh);if(im){await im.decode();ctx.drawImage(im,x,y,fw,fh);}else{font(14);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Foto 3 × 4',x+fw/2,y+fh/2);}y+=fh+25;continue;}if(n.matches('.batal6l4')){block(n.textContent,{bold:true,align:'center',color:'#a00000',size:22});continue;}if(n.matches('.judul6h')){block(n.textContent,{bold:true,align:'center',size:18,gap:8});continue;}if(n.matches('.meta6c5')){aligned(n,false);y+=12*S;}else if(n.matches('.sign6c')){if(mode==='kosong')continue;if(mode==='elektronik'){
+  if(!approval)throw Error('QR belum disetujui.');
+  // WS.13F.5A.6G.4K.2 — format surat saja; identitas berasal dari surat dan registrasi asli.
+  const a=[...n.children].map(x=>x.textContent.trim());
+  const jabatan=a[1]||'Kepala TPQ';
+  const nama=(a[2]||'').replace(/^Ustad(?=\s+Zaki Apriyanto\s*$)/i,'Ust');
+  const qr=ws14hLetterQR6g4k2(approval.token,logo);
+  const size=qr.width,center=(W/2+R)/2;
+  const foot=[
+   'Keterangan verifikasi dokumen',
+   'Persetujuan elektronik internal oleh '+approval.nama+' | '+ws14hDate(approval.waktu),
+   'Kode: '+approval.token.slice(-8).toUpperCase()+'. Pindai QR untuk memeriksa registrasi.',
+   'Nama di atas adalah penandatangan sesuai surat, bukan bukti persetujuan pribadi. Bukan TTE tersertifikasi.'
+  ];
+  // Ukur tinggi dengan font yang sama sebelum menggambar; sisakan ruang footer pada halaman akhir.
+  const footerSize=10,footerLh=Math.round(footerSize*S*1.45);
+  const footLines=foot.map((t,i)=>{font(footerSize,i===0,'Arial, sans-serif');return lines(t,R-M);});
+  const footH=footLines.reduce((sum,ls)=>sum+ls.length*footerLh,0)+42;
+  const footY=H-M-footH;
+  font(16);const titleH=lines(jabatan,R-W/2).length*Math.round(16*S*1.45);
+  font(16,true);const nameH=lines(nama,R-W/2).length*Math.round(16*S*1.45);
+  if(y+titleH+size+nameH+75>footY)baru();
+  if(y+titleH+size+nameH+75>footY)throw Error('Bagian pengesahan terlalu panjang.');
+  block(jabatan,{align:'center',left:W/2,gap:5});
+  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(qr,Math.round(center-size/2),Math.round(y));ctx.restore();y+=size+15;
+  block(nama,{align:'center',left:W/2,bold:true,gap:0});
+  // Footer diletakkan setelah isi surat dan QR, bukan di area pengesahan.
+  const endY=y;y=footY;ctx.fillStyle='#a8b2aa';ctx.fillRect(M,y,R-M,2);y+=20;
+  for(let i=0;i<foot.length;i++)block(foot[i],{size:footerSize,bold:i===0,family:'Arial, sans-serif',gap:0,color:'#414b43'});
+  y=endY;continue;
+ }const a=[...n.children].map(x=>x.textContent);if(y+420>H-M)baru();block(a[0],{align:'center',left:W/2,gap:0});block(a[1],{align:'center',left:W/2,gap:55});block(a[2],{align:'center',left:W/2,bold:true});}else if(n.matches('.isi6c')){for(const part of n.children){if(part.matches('.rincian6c4'))aligned(part,true);else block(part.textContent,{gap:0,align:'justify'});}y+=22*S;}else block(n.textContent,{gap:12});}
  if(paper.querySelector('.batal6l4'))for(const page of pages){const c=page.getContext('2d');c.save();c.fillStyle='#a00000';c.font='bold 44px Arial';c.textAlign='center';c.textBaseline='bottom';c.fillText('DIBATALKAN',W/2,H-55);c.restore();}
  return pages;
 }
@@ -7439,7 +7469,7 @@ QRCode.createBytes = function(buffer, rsBlocks) {
 module.exports = QRCode;
 
 }
-};const cache={};function require(id){if(!cache[id]){const m={exports:{}};cache[id]=m;modules[id](m,m.exports,require);}return cache[id].exports;}return {QRCode:require("./index"),level:require("./QRErrorCorrectLevel").M};})();
+};const cache={};function require(id){if(!cache[id]){const m={exports:{}};cache[id]=m;modules[id](m,m.exports,require);}return cache[id].exports;}return {QRCode:require("./index"),level:require("./QRErrorCorrectLevel").M,levelH:require("./QRErrorCorrectLevel").H};})();
 /* WS.05C.12C.14H — Pilihan tanda tangan; QR persetujuan internal. */
 const ws14hNames={KUITANSI:'Kuitansi pembayaran',BUKTI_KELUAR:'Bukti keluar',SURAT:'Surat keluar',RAPOR:'Rapor',JADWAL:'Jadwal pelajaran',LAPORAN_KEUANGAN:'Laporan keuangan',LAPORAN_KITAB:'Laporan kitab',LAPORAN_PENDIDIKAN:'Laporan pendidikan',INVENTARIS:'Inventaris',REKAP_PSB:'Rekap pendaftaran'};
 const ws14hAdmin=()=>profile?.role==='admin'&&profile.disetujui===true;
@@ -7491,6 +7521,23 @@ function ws14hQR(token,doc=document){
  const count=qr.getModuleCount(),scale=8,quiet=4,canvas=doc.createElement('canvas');canvas.width=canvas.height=(count+quiet*2)*scale;
  const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#000';
  for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))c.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+ return canvas;
+}
+/* WS.13F.5A.6G.4K.2 — QR surat dengan logo kecil, ECC H, quiet zone 4 modul. */
+function ws14hLetterQR6g4k2(token,logo,doc=document){
+ const qr=new QR14H.QRCode(0,QR14H.levelH);qr.addData(ws14hURL(token));qr.make();
+ const count=qr.getModuleCount(),quiet=4,scale=Math.max(1,Math.floor(355/(count+quiet*2)));
+ const canvas=doc.createElement('canvas');canvas.width=canvas.height=(count+quiet*2)*scale;
+ const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#000';
+ for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))c.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+ // Small, module-aligned white clearing; no finder/timing/quiet-zone overlap.
+ if(logo?.naturalWidth&&logo?.naturalHeight&&count>=37){
+  const modules=9,side=modules*scale,start=(quiet+(count-modules)/2)*scale,max=(modules-2)*scale;
+  // Center overlay is intentionally small; actual scan should be checked after printing.
+  c.fillStyle='#fff';c.fillRect(start,start,side,side);
+  const f=Math.min(max/logo.naturalWidth,max/logo.naturalHeight),w=logo.naturalWidth*f,h=logo.naturalHeight*f;
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(logo,Math.round(start+(side-w)/2),Math.round(start+(side-h)/2),Math.round(w),Math.round(h));
+ }
  return canvas;
 }
 function ws14hDate(s){return new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'}).format(new Date(s))+' WIB';}
