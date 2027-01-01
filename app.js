@@ -36,6 +36,19 @@ const ws14cRpcOrder=Object.freeze({"daftar_kontak_komunikasi":["nama_kontak","ko
 const ws14cRpcKeys=Object.freeze({"laporan_prestasi_4j":["prestasi_id"],"lihat_pesan_pribadi":["pesan_id"],"lihat_etalase_kitab":["kitab_id"],"lihat_tagihan_kegiatan_wali":["tagihan_id"],"daftar_petugas_4f":["id"],"daftar_wali_kelas_4f":["kelas_id"],"grafik_capaian_bacaan_9d":["periode"],"rekap_semester_bacaan_9d":["semester_id"]});
 const ws14cOwn=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k);
 const ws14cPageSize=500,ws14cMaximum=100000;
+// WS.13F.5A.6F.2 — impose a deadline ONLY on these verified read pages.
+// Never time out or automatically repeat a write, payment or password change.
+async function ws6fReadPage(q,label){
+  const controller=new AbortController();let timer;
+  try{
+    const request=typeof q.abortSignal==='function'?q.abortSignal(controller.signal):q;
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
+      reject(Error('Pemuatan '+label+' melebihi 25 detik. Periksa koneksi, lalu buka kembali menu.'));
+      controller.abort();
+    },25000);});
+    return await Promise.race([Promise.resolve(request),deadline]);
+  }finally{clearTimeout(timer);}
+}
 async function ws14cPages(factory,orders,keys,label,singleton=false,guard=()=>true){
   const owner=profile,rows=[],seen=new Set();
   let expected=null,offset=0;
@@ -43,7 +56,7 @@ async function ws14cPages(factory,orders,keys,label,singleton=false,guard=()=>tr
     if(profile!==owner||!guard())throw Error('Sesi berubah. Muat ulang.');
     let q=factory();
     for(const [col,ascending] of orders)q=q.order(col,{ascending});
-    const {data,error,count}=await q.range(offset,offset+ws14cPageSize-1);
+    const {data,error,count}=await ws6fReadPage(q.range(offset,offset+ws14cPageSize-1),label);
     if(profile!==owner||!guard())throw Error('Sesi berubah. Muat ulang.');
     if(error)throw Error(error.message||'Gagal memuat '+label);
     if(!Array.isArray(data)||!Number.isSafeInteger(count)||count<0)
@@ -99,7 +112,7 @@ function rpc(n,v){
 
 /* WS.05C.12C.11 — cegah tumpang tindih pemuatan menu dan aksi. */
 const wsNav11=(()=>{
-  let depth=0,rendering=false,timer=null,status=null;
+  let depth=0,rendering=false,timer=null,slowTimer=null,status=null;
   function indicator(){
     if(!status){
       status=el('div','Sedang memuat atau memproses. Mohon tunggu…');
@@ -113,15 +126,18 @@ const wsNav11=(()=>{
     depth++;
     if(depth===1){
       $('app').setAttribute('aria-busy','true');
-      timer=setTimeout(()=>{if(depth)indicator().hidden=false;},180);
+      timer=setTimeout(()=>{if(depth){const node=indicator();node.textContent='Sedang memuat atau memproses. Mohon tunggu…';node.hidden=false;}},180);
+      slowTimer=setTimeout(()=>{if(depth){const node=indicator();node.textContent='Proses masih berjalan. Mohon tunggu; jangan ulangi penyimpanan.';node.hidden=false;}},8000);
     }
     let ended=false;
     return ()=>{
       if(ended)return;ended=true;depth--;
       if(!depth){
-        clearTimeout(timer);timer=null;
+        clearTimeout(timer);timer=null;clearTimeout(slowTimer);slowTimer=null;
         $('app').removeAttribute('aria-busy');
         if(status)status.hidden=true;
+        const waiting=$('content')?.querySelector('[data-af6f-loading]');
+        if(waiting){waiting.removeAttribute('data-af6f-loading');waiting.textContent='Halaman belum dapat ditampilkan. Kembali ke Menu dan coba buka lagi.';}
       }
     };
   }
@@ -1028,31 +1044,18 @@ let namaPetugas4F={};
 let namaWaliKelas4F={};
 
 async function muatNama4F(){
-
-  namaPetugas4F={};
-  namaWaliKelas4F={};
-
-  if(!profile)return;
-
-  const wali=await rpc(
-    'daftar_wali_kelas_4f',{});
-
-  wali.forEach(r=>{
-    namaWaliKelas4F[String(r.kelas_id)]
-      =r.nama_wali_kelas;
-  });
-
-  if(profile.disetujui &&
-    ['admin','pengajar','bendahara']
-    .includes(profile.role)){
-
-    const petugas=await rpc(
-      'daftar_petugas_4f',{});
-
-    petugas.forEach(r=>{
-      namaPetugas4F[r.id]=r.nama_lengkap;
-    });
-  }
+  namaPetugas4F={};namaWaliKelas4F={};
+  const owner=profile;if(!owner)return;
+  const bolehPetugas=owner.disetujui&&['admin','pengajar','bendahara'].includes(owner.role);
+  const [wali,petugas]=await Promise.allSettled([
+    rpc('daftar_wali_kelas_4f',{}),
+    bolehPetugas?rpc('daftar_petugas_4f',{}):Promise.resolve([])
+  ]);
+  if(profile!==owner)return;
+  if(wali.status==='fulfilled')for(const r of wali.value)namaWaliKelas4F[String(r.kelas_id)]=r.nama_wali_kelas;
+  if(petugas.status==='fulfilled')for(const r of petugas.value)namaPetugas4F[r.id]=r.nama_lengkap;
+  if(wali.status==='rejected')throw wali.reason;
+  if(petugas.status==='rejected')throw petugas.reason;
 }
 
 const tableLama4F=table;
@@ -4780,7 +4783,7 @@ function status6l4(v){return ({draft:'Draf',diterbitkan:'Diterbitkan',dibatalkan
 function listing(rows,cols,actions){const t=el('table'),h=t.createTHead().insertRow();cols.forEach(([k,l])=>h.append(el('th',l)));h.append(el('th','Tindakan'));const body=t.createTBody();for(const r of rows){const tr=body.insertRow();cols.forEach(([k])=>tr.append(el('td',typeof r[k]==='boolean'?(r[k]?'Ya':'Tidak'):k==='status'?status6l4(r[k]):r[k]??'—')));const td=el('td');td.className='aksi6l4';actions(r,td);tr.append(td);}if(!rows.length)$('content').append(el('p','Belum ada data.'));else $('content').append(t);}
 async function incoming(r={}){editor(r.id?'Edit surat masuk':'Catat surat masuk',[field('nomor_surat','Nomor surat','text',r.nomor_surat),field('tanggal_surat','Tanggal surat','date',r.tanggal_surat),field('tanggal_diterima','Tanggal diterima','date',r.tanggal_diterima||today(),false),field('pengirim','Pengirim','text',r.pengirim,false),field('perihal','Perihal','text',r.perihal,false),field('isi_ringkas','Isi ringkas','textarea',r.isi_ringkas),field('disposisi','Disposisi','text',r.disposisi),field('keterangan','Keterangan','textarea',r.keterangan),field('status','Status',['diterima','diproses','selesai','diarsipkan'].map(x=>[x,status6l4(x)]),r.status||'diterima',false)],async v=>{const file=$('content').querySelector('input[type=file]')?.files[0];if(file){const ext=({'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'})[file.type];if(!ext||file.size>5000000||!file.size)throw Error('Pilih JPG, PNG atau PDF maksimal 5 MB.');const path=crypto.randomUUID()+'.'+ext;await query(db.storage.from('lampiran-surat-masuk').upload(path,file,{contentType:file.type,upsert:false}));v.lampiran_path=path;}await save('surat_masuk',r,v);await open('Surat Masuk')},'Surat Masuk');const f=$('content').querySelector('form');const label=el('label','Lampiran foto / PDF (opsional, maksimal 5 MB)');const file=el('input');file.type='file';file.accept='image/jpeg,image/png,application/pdf';label.append(file);f.insertBefore(label,f.lastElementChild);if(r.lampiran_path){const box=el('div');btn('Buka lampiran',async()=>{const d=await query(db.storage.from('lampiran-surat-masuk').download(r.lampiran_path));unduh6c3(d,'Lampiran-'+r.id+'.'+r.lampiran_path.split('.').pop());},box);f.insertBefore(box,label);}}
 const redaksi6c1={"UND": "Assalamu’alaikum Wr. Wb.\n\nDengan hormat, kami mengundang Bapak/Ibu untuk menghadiri kegiatan berikut:\n\nHari: [hari]\nTanggal: [tanggal]\nWaktu: [waktu]\nTempat: [tempat]\nAcara: [acara]\n\nDemikian undangan ini disampaikan. Atas kehadirannya kami ucapkan terima kasih.\n\nWassalamu’alaikum Wr. Wb.", "PEM": "Assalamu’alaikum Wr. Wb.\n\nDengan hormat, kami memberitahukan bahwa [isi pemberitahuan].\n\nDemikian pemberitahuan ini disampaikan. Terima kasih atas perhatian Bapak/Ibu.\n\nWassalamu’alaikum Wr. Wb.", "KET": "Yang bertanda tangan di bawah ini, Kepala TPQ, menerangkan bahwa:\n\nNama: [nama santri]\nNIS: [NIS]\nKelas: [kelas]\n\nKeterangan: [keterangan]\n\nSurat ini dibuat untuk [keperluan].", "AKT": "Yang bertanda tangan di bawah ini, Kepala TPQ, menerangkan bahwa:\n\nNama: [nama santri]\nNIS: [NIS]\nKelas: [kelas]\n\nBerdasarkan data administrasi, santri tersebut aktif mengikuti pembelajaran.\n\nSurat ini dibuat untuk [keperluan].", "LUL": "Yang bertanda tangan di bawah ini, Kepala TPQ, menerangkan bahwa:\n\nNama: [nama santri]\nNIS: [NIS]\nTahun kelulusan: [tahun]\n\nSantri tersebut dinyatakan lulus berdasarkan [dasar kelulusan].\n\nSurat ini dibuat untuk [keperluan].", "UMM": "Assalamu’alaikum Wr. Wb.\n\nDengan hormat, [isi surat].\n\nDemikian surat ini disampaikan. Terima kasih.\n\nWassalamu’alaikum Wr. Wb."};
-async function draft(r={},template=null){const templates=(await read('template_surat')).filter(x=>x.aktif);const students=await read('santri');editor(r.id?'Edit draf surat':'Buat draf surat',[field('template_id','Template',opts(templates,x=>x.nama),r.template_id||template?.id),field('tanggal_surat','Tanggal surat','date',r.tanggal_surat||today(),false),field('santri_id','Santri (opsional)',opts(students,x=>x.nama_lengkap+' | '+x.nis),r.santri_id),field('tujuan','Tujuan','text',r.tujuan),field('alamat_tujuan','Alamat tujuan','textarea',r.alamat_tujuan),field('lampiran','Lampiran (opsional)','text',r.lampiran),field('perihal','Perihal','text',r.perihal,false),field('judul','Judul surat','text',r.judul||template?.judul,false),field('isi_surat','Isi surat (lengkapi semua bagian sebelum terbit)','textarea',r.id?r.isi_surat:(template?.isi_template?.trim()||redaksi6c1[template?.kode]||''),false)],async v=>{const row=await save('surat_keluar',r,v);await preview(row)},'Surat Keluar');}
+async function draft(r={},template=null){const [templateResult,studentResult]=await Promise.allSettled([read('template_surat'),read('santri')]);if(templateResult.status==='rejected')throw templateResult.reason;if(studentResult.status==='rejected')throw studentResult.reason;const templates=templateResult.value.filter(x=>x.aktif),students=studentResult.value;editor(r.id?'Edit draf surat':'Buat draf surat',[field('template_id','Template',opts(templates,x=>x.nama),r.template_id||template?.id),field('tanggal_surat','Tanggal surat','date',r.tanggal_surat||today(),false),field('santri_id','Santri (opsional)',opts(students,x=>x.nama_lengkap+' | '+x.nis),r.santri_id),field('tujuan','Tujuan','text',r.tujuan),field('alamat_tujuan','Alamat tujuan','textarea',r.alamat_tujuan),field('lampiran','Lampiran (opsional)','text',r.lampiran),field('perihal','Perihal','text',r.perihal,false),field('judul','Judul surat','text',r.judul||template?.judul,false),field('isi_surat','Isi surat (lengkapi semua bagian sebelum terbit)','textarea',r.id?r.isi_surat:(template?.isi_template?.trim()||redaksi6c1[template?.kode]||''),false)],async v=>{const row=await save('surat_keluar',r,v);await preview(row)},'Surat Keluar');}
 /* Paket 6C.5: format rincian kegiatan bersama untuk semua keluaran. */
 function isiSurat6c4(text){
  const body=el('div');body.className='isi6c';let group=null;
@@ -4852,7 +4855,7 @@ function keluaranSurat6c3(paper,r){
 window.keluaranDokumen6h=keluaranSurat6c3;
 async function preview(r){const [p,s]=await Promise.all([get('pengaturan_tpq',1),get('pengaturan_surat',1)]);page('Pratinjau Surat');const kop=r.identitas_kop||p;const area=$('content');const paper=el('article');paper.className='surat6c';const header=el('div');header.className='kop6c';header.append(...window.isiKopAlfalah(kop));const meta=el('div');meta.className='meta6c5';for(const [label,value] of [['Nomor',r.nomor_surat||'Belum diterbitkan'],['Lampiran',r.lampiran||'-'],['Perihal',r.perihal]]){const row=el('div');row.className='baris6c4';row.append(el('span',label),el('span',':'),el('span',value));meta.append(row);}paper.append(header);if(r.status==='dibatalkan'){const mark=el('div','DIBATALKAN');mark.className='batal6l4';paper.append(mark,el('p','Alasan pembatalan: '+(r.alasan_pembatalan||'—')));}paper.append(meta);if(r.tujuan)paper.append(el('p','Kepada Yth. '+r.tujuan));if(r.alamat_tujuan)paper.append(el('p',r.alamat_tujuan));paper.append(isiSurat6c4(r.isi_surat));const sign=el('div');sign.className='sign6c';sign.append(el('div',(r.tempat_terbit||s.tempat_terbit||'')+', '+tanggal4b(r.tanggal_surat)),el('div',r.jabatan_penandatangan||s.jabatan_penandatangan||'Kepala TPQ'),el('div',r.nama_penandatangan||s.nama_penandatangan||p.nama_kepala_tpq||'........................'));paper.append(sign);area.append(paper);if(r.status==='draft'){btn('Edit draf',()=>draft(r));btn('Terbitkan surat',async()=>{if(/\[[^\]\n]+\]/.test(r.isi_surat||'')){msg('Lengkapi bagian dalam tanda kurung siku sebelum menerbitkan surat.');return;}if(!confirm('Terbitkan surat dan ambil nomor resmi? Surat tidak dapat diedit setelah terbit.'))return;await rpc('terbitkan_surat',{p_surat_id:r.id});await preview(await get('surat_keluar',r.id));});}else if(r.status==='diterbitkan'){btn('Arsipkan surat',async()=>{if(!confirm('Arsipkan surat ini?'))return;await rpc('arsipkan_surat_6c',{p_id:r.id});await open('Arsip Surat');});}if(['diterbitkan','diarsipkan'].includes(r.status)&&r.nomor_surat)btn('Batalkan surat',async()=>{const alasan=prompt('Alasan pembatalan surat (wajib):');if(alasan===null)return;if(!alasan.trim())throw Error('Alasan wajib diisi.');if(!confirm('Batalkan surat secara permanen? Nomor surat tetap tersimpan.'))return;await rpc('batalkan_surat_6l4',{p_id:r.id,p_alasan:alasan.trim()});await preview(await get('surat_keluar',r.id));});if(['diterbitkan','diarsipkan','dibatalkan'].includes(r.status)&&r.nomor_surat)keluaranSurat6c3(paper,r);back('Surat Keluar');}
 async function settings(){const r=await get('pengaturan_surat',1);editor('Pengaturan nomor surat',[field('kode_lembaga','Kode lembaga','text',r.kode_lembaga,false),field('format_nomor','Format nomor (token nomor, kode, lembaga, bulan, tahun)','text',r.format_nomor,false),field('tempat_terbit','Tempat terbit','text',r.tempat_terbit,false),field('nama_penandatangan','Nama penandatangan','text',r.nama_penandatangan),field('jabatan_penandatangan','Jabatan','text',r.jabatan_penandatangan,false)],async v=>{if(!v.format_nomor.includes('{nomor}')||!v.format_nomor.includes('{tahun}')||/\{(?!nomor\}|kode\}|lembaga\}|bulan\}|tahun\})/.test(v.format_nomor))throw Error('Format wajib memuat {nomor} dan {tahun}, gunakan token yang tersedia.');await save('pengaturan_surat',r,v);await open('Template Surat')},'Template Surat');}
-async function open(n){page(n);const token=serial;btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));if(n==='Buat Surat'){const rows=(await read('template_surat')).filter(r=>r.aktif);if(token!==serial||$('heading').textContent!==n)return;for(const r of rows)btn(r.nama,()=>draft({},r),$('content'));btn('Surat tanpa template',()=>draft(),$('content'));return;}btn('Muat ulang',()=>open(n));if(n==='Template Surat'){btn('Pengaturan nomor surat',settings);const rows=await read('template_surat');if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['kode','Kode'],['nama','Nama'],['judul','Judul'],['aktif','Aktif']],(r,p)=>btn('Edit',()=>editor('Edit template',[field('nama','Nama','text',r.nama,false),field('judul','Judul','text',r.judul,false),field('isi_template','Isi template','textarea',r.isi_template),field('aktif','Aktif',[['true','Ya'],['false','Tidak']],String(r.aktif),false)],async v=>{v.aktif=v.aktif==='true';await save('template_surat',r,v);await open(n)},n),p));return;}if(n==='Surat Masuk'){btn('Catat surat masuk',()=>incoming());const rows=await readRowsWS14C('surat_masuk','*',q=>q,[['id',false]]);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_agenda','Agenda'],['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Detail / Edit',()=>incoming(r),p));return;}if(n==='Surat Keluar')btn('Buat surat',()=>open('Buat Surat'));const rows=await readRowsWS14C('surat_keluar','*',q=>n==='Arsip Surat'?q.in('status',['diarsipkan','dibatalkan']):q,[['id',false]]);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_surat','Nomor'],['tanggal_surat','Tanggal'],['tujuan','Tujuan'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Buka',()=>preview(r),p));if(n==='Arsip Surat'){const masuk=await readRowsWS14C('surat_masuk','*',q=>q.eq('status','diarsipkan'));if(token!==serial||$('heading').textContent!==n)return;$('content').append(el('h3','Arsip surat masuk'));listing(masuk,[['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal']],(r,p)=>btn('Buka',()=>incoming(r),p));}}
+async function open(n){page(n);const token=serial;btn('Kembali ke menu',()=>$('actions').scrollIntoView({block:'start'}));btn('Muat ulang',()=>open(n));const waiting=el('p','Memuat '+n+'…');waiting.setAttribute('role','status');$('content').append(waiting);try{if(n==='Buat Surat'){const rows=(await read('template_surat')).filter(r=>r.aktif);if(token!==serial||$('heading').textContent!==n)return;for(const r of rows)btn(r.nama,()=>draft({},r),$('content'));btn('Surat tanpa template',()=>draft(),$('content'));return;}if(n==='Template Surat'){btn('Pengaturan nomor surat',settings);const rows=await read('template_surat');if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['kode','Kode'],['nama','Nama'],['judul','Judul'],['aktif','Aktif']],(r,p)=>btn('Edit',()=>editor('Edit template',[field('nama','Nama','text',r.nama,false),field('judul','Judul','text',r.judul,false),field('isi_template','Isi template','textarea',r.isi_template),field('aktif','Aktif',[['true','Ya'],['false','Tidak']],String(r.aktif),false)],async v=>{v.aktif=v.aktif==='true';await save('template_surat',r,v);await open(n)},n),p));return;}if(n==='Surat Masuk'){btn('Catat surat masuk',()=>incoming());const rows=await readRowsWS14C('surat_masuk','*',q=>q,[['id',false]]);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_agenda','Agenda'],['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Detail / Edit',()=>incoming(r),p));return;}if(n==='Surat Keluar')btn('Buat surat',()=>open('Buat Surat'));const rows=await readRowsWS14C('surat_keluar','*',q=>n==='Arsip Surat'?q.in('status',['diarsipkan','dibatalkan']):q,[['id',false]]);if(token!==serial||$('heading').textContent!==n)return;listing(rows,[['nomor_surat','Nomor'],['tanggal_surat','Tanggal'],['tujuan','Tujuan'],['perihal','Perihal'],['status','Status']],(r,p)=>btn('Buka',()=>preview(r),p));if(n==='Arsip Surat'){const masuk=await readRowsWS14C('surat_masuk','*',q=>q.eq('status','diarsipkan'));if(token!==serial||$('heading').textContent!==n)return;$('content').append(el('h3','Arsip surat masuk'));listing(masuk,[['nomor_surat','Nomor'],['pengirim','Pengirim'],['perihal','Perihal']],(r,p)=>btn('Buka',()=>incoming(r),p));}}finally{waiting.remove();}}
 $('menu').addEventListener('click',e=>{const b=e.target.closest('button[data-menu6b]');if(!b||!names.includes(b.dataset.menu6b))return;e.preventDefault();e.stopImmediatePropagation();msg('');wsNav11.run(()=>open(b.dataset.menu6b)).catch(e=>msg(e.message));},true);
 function version(){const p=$('actions').querySelector('p');if(p&&p.textContent.includes('Paket 6B'))p.textContent='EBOOK ALFALAH • FINAL 1.0';}new MutationObserver(version).observe($('actions'),{childList:true,subtree:true,characterData:true});version();
 document.head.append(el('style','.aksi6l4 button{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:max-content}.meta6c5 .baris6c4 span:first-child{white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:5em}.batal6l4{color:#a00000;font-weight:bold;text-align:center;font-size:22px}.surat6c{background:white;color:#111;padding:20px;max-width:794px;margin:auto;font:16px/1.6 Georgia,serif;overflow-wrap:anywhere}.kop6c{display:flex;align-items:center;justify-content:space-between;gap:15px;width:100%;padding:0 0 10px;margin-bottom:18px;border-bottom:4px double #075525;box-sizing:border-box;font-family:system-ui,sans-serif}.kop6c img{width:85px;height:auto;flex-shrink:0}.kop6c div{flex:1;text-align:right;font-size:11pt;line-height:1.4;color:#222}.kop6c b{font-size:14pt;color:#075525}.kop6c strong{font-size:11pt;color:#075525}@media screen and (max-width:600px){.kop6c{gap:8px}.kop6c img{width:55px}.kop6c div,.kop6c strong{font-size:10px}.kop6c b{font-size:12px}}.surat6c h3{text-align:center}.isi6c{white-space:pre-wrap;margin:24px 0}.rincian6c4{display:table;font-weight:bold;max-width:100%;white-space:normal}.baris6c4{display:table-row}.baris6c4 span{display:table-cell;vertical-align:top}.baris6c4 span:first-child{padding-right:8px;white-space:nowrap}.baris6c4 span:nth-child(2){padding-right:8px}.meta6c5{display:table;max-width:100%;line-height:1.45;margin-bottom:12px}.teks6c4{min-height:1.6em;text-align:justify;text-align-last:left;white-space:normal}.sign6c{text-align:center;margin-left:auto;width:250px;max-width:100%}.sign6c div:last-child{margin-top:60px;font-weight:bold}'));
