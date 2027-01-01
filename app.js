@@ -1,4 +1,6 @@
 const $=id=>document.getElementById(id), msg=t=>$('msg').textContent=t||'';
+// Capture browser print before the report-signature wrappers are installed.
+const afLetterNativePrint6g4j=window.print.bind(window);
 // WS.05C.12C.14K.7C — capture recovery before Supabase consumes the URL.
 const ws14k7cRecovery=(()=>{
  const key='alfalah.14k7c.recovery';
@@ -4834,6 +4836,56 @@ async function halamanSurat6c3(paper,mode='manual',approval=null){
 function blobJpg6c3(c){return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Gagal membuat JPG')),'image/jpeg',0.94));}
 function unduh6c3(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 async function pdfSurat6c3(pages){const enc=new TextEncoder(),chunks=[],offset=[0];let pos=0;function add(x){const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);pos+=b.length;}function obj(id,body){offset[id]=pos;add(id+' 0 obj\n');add(body);add('\nendobj\n');}add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');for(let i=0;i<pages.length;i++){const id=3+i*3,b=new Uint8Array(await (await blobJpg6c3(pages[i])).arrayBuffer());obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');offset[id+1]=pos;add((id+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width 2480 /Height 3508 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+b.length+' >>\nstream\n');add(b);add('\nendstream\nendobj\n');const stream='q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n';obj(id+2,'<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');}const start=pos;add('xref\n0 '+offset.length+'\n0000000000 65535 f \n');for(let i=1;i<offset.length;i++)add(String(offset[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size '+offset.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');return new Blob(chunks,{type:'application/pdf'});}
+/* WS.13F.5A.6G.4J — prepared A4 print view, no window.open or additional registration. */
+async function afLetterPrintPreview6g4j(pages,name,valid){
+ if(!pages.length||!valid())throw Error('Dokumen tidak tersedia.');
+ if(document.getElementById('afLetterPrint6g4j'))throw Error('Tutup pratinjau cetak sebelumnya.');
+ const root=el('div');root.id='afLetterPrint6g4j';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-labelledby','afLetterPrintTitle6g4j');
+ const controls=el('div');controls.className='afLetterPrintControls6g4j';
+ const title=el('h2','Pratinjau Cetak');title.id='afLetterPrintTitle6g4j';
+ const note=el('p','Dokumen siap dicetak • '+pages.length+' halaman A4. Jika perangkat tidak membuka layanan cetak, gunakan Simpan PDF.');
+ const actions=el('div');actions.className='afLetterPrintActions6g4j';
+ const close=el('button','Kembali'),print=el('button','Cetak Sekarang'),pdf=el('button','Simpan PDF');
+ for(const b of [close,print,pdf])b.type='button';actions.append(close,pdf,print);controls.append(title,note,actions);
+ const sheets=el('div');sheets.className='afLetterPrintSheets6g4j';
+ for(let i=0;i<pages.length;i++){const image=el('img');image.alt='Halaman '+(i+1);image.src=pages[i].toDataURL('image/jpeg',0.94);sheets.append(image);}
+ await Promise.all([...sheets.children].map(im=>im.decode()));
+ if(!valid())throw Error('Dokumen berubah. Buka kembali.');
+ root.append(controls,sheets);
+ const previous=document.activeElement,priorInert=new Map();let closed=false,printing=false,saving=false;
+ const css=el('style',`
+ #afLetterPrint6g4j{position:fixed;inset:0;z-index:2147483000;background:#e8eee5;color:#143d2c;display:flex;flex-direction:column;min-height:0;font:15px/1.4 system-ui,sans-serif}
+ #afLetterPrint6g4j .afLetterPrintControls6g4j{flex:0 0 auto;background:#fffdf3;padding:clamp(8px,2vw,18px);border-bottom:2px solid #c6a54d;box-shadow:0 2px 8px #0002}
+ #afLetterPrint6g4j h2{margin:0;color:#095735;font-size:clamp(17px,3vw,24px)}
+ #afLetterPrint6g4j p{margin:5px 0 8px;font-size:clamp(11px,2.4vw,14px)}
+ #afLetterPrint6g4j .afLetterPrintActions6g4j{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #afLetterPrint6g4j button{width:100%;min-width:0;min-height:42px;padding:7px 4px;background:#075b36;color:white;border:0;border-radius:9px;font:600 clamp(12px,2.5vw,15px)/1.2 system-ui,sans-serif;white-space:normal}
+ #afLetterPrint6g4j button:first-child{background:#e5eee8;color:#095735}
+ #afLetterPrint6g4j button:disabled{opacity:.55}
+ #afLetterPrint6g4j .afLetterPrintSheets6g4j{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px;box-sizing:border-box}
+ #afLetterPrint6g4j .afLetterPrintSheets6g4j img{display:block;width:min(100%,210mm);height:auto;margin:0 auto 10px;background:white;box-shadow:0 2px 10px #0002}
+ @page afLetterPage6g4j{size:A4 portrait;margin:0}
+ @media print{
+  html:has(body.afLetterPrinting6g4j),body.afLetterPrinting6g4j{display:block!important;position:static!important;overflow:visible!important;height:auto!important;min-height:0!important;max-height:none!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important;background:#fff!important;box-shadow:none!important;border:0!important;}
+  body.afLetterPrinting6g4j > :not(#afLetterPrint6g4j){display:none!important}
+  body.afLetterPrinting6g4j #afLetterPrint6g4j,body.afLetterPrinting6g4j #afLetterPrint6g4j .afLetterPrintSheets6g4j{display:block!important;position:static!important;inset:auto!important;overflow:visible!important;height:auto!important;min-height:0!important;max-height:none!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;background:white!important;box-shadow:none!important;}
+  body.afLetterPrinting6g4j #afLetterPrint6g4j{page:afLetterPage6g4j}
+  body.afLetterPrinting6g4j #afLetterPrint6g4j .afLetterPrintControls6g4j{display:none!important}
+  body.afLetterPrinting6g4j #afLetterPrint6g4j .afLetterPrintSheets6g4j img{display:block!important;position:static!important;box-sizing:border-box!important;width:209.9mm!important;height:296.8mm!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;break-inside:avoid;page-break-inside:avoid;break-after:page;page-break-after:always;}
+  body.afLetterPrinting6g4j #afLetterPrint6g4j .afLetterPrintSheets6g4j img:last-child{break-after:auto;page-break-after:auto}
+ }
+ `);
+ function makeInert(){for(const node of document.body.children){if(node===root||node.matches('script,style,link'))continue;if(!priorInert.has(node))priorInert.set(node,node.inert);node.inert=true;}}
+ function dispose(){if(closed)return;closed=true;observer.disconnect();document.removeEventListener('keydown',keys,true);window.removeEventListener('pagehide',dispose);document.body.classList.remove('afLetterPrinting6g4j');root.remove();css.remove();for(const [node,state] of priorInert)node.inert=state;if(previous?.isConnected&&!previous.disabled)previous.focus({preventScroll:true});}
+ function keys(e){if(e.key==='Escape'){e.preventDefault();dispose();}else if(e.key==='Tab'){const b=[close,pdf,print].filter(x=>!x.disabled),i=b.indexOf(document.activeElement);if(i<0||(!e.shiftKey&&i===b.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?b[b.length-1]:b[0])?.focus();}}}
+ const observer=new MutationObserver(()=>{if(!valid()){dispose();return;}makeInert();});
+ close.onclick=dispose;
+ print.onclick=()=>{if(closed||printing||!valid())return;printing=true;try{afLetterNativePrint6g4j();}catch(e){note.textContent='Layanan cetak tidak dapat dibuka. Gunakan Simpan PDF.';}finally{printing=false;}};
+ pdf.onclick=async()=>{if(closed||saving||!valid())return;saving=true;pdf.disabled=true;try{const blob=await pdfSurat6c3(pages);if(!closed&&valid())unduh6c3(blob,name+'.pdf');}catch(e){if(!closed)note.textContent='PDF gagal dibuat. '+e.message;}finally{saving=false;pdf.disabled=false;}};
+ document.head.append(css);document.body.append(root);document.body.classList.add('afLetterPrinting6g4j');makeInert();
+ observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});document.addEventListener('keydown',keys,true);window.addEventListener('pagehide',dispose,{once:true});close.focus();
+}
+
 function keluaranSurat6c3(paper,r){
  const name=(r.prefix||'Surat')+'-'+String(r.nomor_surat).replace(/[^a-z0-9-]/gi,'-');
  const meta=(!paper.classList.contains('form6h1')&&r.id&&r.nomor_surat&&['diterbitkan','diarsipkan'].includes(r.status))
@@ -4843,10 +4895,9 @@ function keluaranSurat6c3(paper,r){
  async function pages(mode){const a=mode==='elektronik'?await ws14hIssue(meta,paper,owner):null;return halamanSurat6c3(paper,mode,a);}
  btn('Cetak kertas',async()=>{
   const mode=await choose();if(!mode)return;
-  const w=window.open('','_blank');if(!w)throw Error('Izinkan pop-up untuk mencetak.');
-  try{w.document.write('<!doctype html><html><head><title>Cetak Surat</title><style>@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:297mm;break-after:page}img:last-child{break-after:auto}@media screen{img{max-width:100%;height:auto}}</style></head><body></body></html>');w.document.close();
-   for(const c of await pages(mode)){const im=w.document.createElement('img');im.src=c.toDataURL('image/jpeg',0.94);w.document.body.append(im);await im.decode();}w.focus();w.print();
-  }catch(e){w.close();throw e;}
+  const rendered=await pages(mode);
+  if(profile!==owner||!paper.isConnected)throw Error('Dokumen berubah. Buka kembali.');
+  await afLetterPrintPreview6g4j(rendered,name,()=>profile===owner&&paper.isConnected&&!$('app').hidden);
  });
  btn('Simpan PDF',async()=>{const mode=await choose();if(mode)unduh6c3(await pdfSurat6c3(await pages(mode)),name+'.pdf');});
  btn('Unduh JPG',async()=>{const mode=await choose();if(!mode)return;const a=await pages(mode);if(a.length===1){unduh6c3(await blobJpg6c3(a[0]),name+'.jpg');return;}const area=el('div');area.append(el('p','Surat terdiri dari '+a.length+' halaman. Unduh setiap halaman:'));for(let i=0;i<a.length;i++){const b=await blobJpg6c3(a[i]);btn('JPG halaman '+(i+1),()=>unduh6c3(b,name+'-'+(i+1)+'.jpg'),area);} $('content').prepend(area);});
