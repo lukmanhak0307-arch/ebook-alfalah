@@ -7990,6 +7990,131 @@ async function kelolaPeriode14K4C(m){
  start=async function(){await oldStart();if(allowed()&&!$('menu').querySelector('[data-af-gallery]')){const b=btn(title,open,$('menu'));b.dataset.afGallery='1';}for(const e of document.querySelectorAll('small'))if(e.textContent.includes('WS.05C.12C.14K.9C'))e.textContent=e.textContent.replace('WS.05C.12C.14K.9C','WS.05C.12C.14K.10H.7');};
 }
 
+// WS.13F.5A.6C — Foto Profil privat, satu objek per akun. Tidak mengubah tabel, RPC, atau role.
+{
+  const bucket='foto-profil', maxBytes=200000;
+  const app=$('app'), button=$('afProfileChange6C'), status=$('afProfileStatus6C');
+  let owner=null, epoch=0, photoURL=null, sessionUser=undefined, photoVersion=0;
+  let dialog=null, closeDialog=null;
+  const allowed=id=>!!id&&profile?.id===id&&profile?.disetujui===true&&!app.hidden&&!ws14k7cRecovery.active&&(sessionUser===undefined||sessionUser===id);
+  const current=(id,turn)=>owner===id&&epoch===turn&&allowed(id);
+  const path=id=>id+'/profil.jpg';
+  function paint(){
+    const show=!!photoURL&&allowed(owner);
+    for(const img of document.querySelectorAll('[data-af-profile-photo]')){
+      if(show){if(img.getAttribute('src')!==photoURL)img.src=photoURL;img.hidden=false;}
+      else{img.hidden=true;img.removeAttribute('src');}
+      const fallback=img.previousElementSibling;if(fallback)fallback.hidden=show;
+    }
+    button.disabled=!allowed(owner);
+  }
+  function clear(){
+    ++epoch;owner=null;const old=photoURL;photoURL=null;paint();if(old)URL.revokeObjectURL(old);
+    status.textContent='';if(closeDialog)closeDialog();
+  }
+  function setPhoto(blob,id,turn){
+    if(!current(id,turn))return;
+    const old=photoURL;photoURL=URL.createObjectURL(blob);paint();if(old)URL.revokeObjectURL(old);
+  }
+  async function verify(id,turn){
+    if(!current(id,turn))throw Error('Sesi berubah. Masuk kembali.');
+    const {data,error}=await db.auth.getUser();
+    if(error||data?.user?.id!==id||!current(id,turn))throw Error('Sesi belum terverifikasi. Masuk kembali.');
+  }
+  async function load(id,turn){
+    const version=photoVersion;
+    try{
+      await verify(id,turn);
+      const {data,error}=await db.storage.from(bucket).download(path(id));
+      if(!current(id,turn)||version!==photoVersion)return;
+      if(error){status.textContent='Foto belum tersedia atau belum dapat dimuat. Anda dapat memilih foto sendiri.';return;}
+      if(!(data instanceof Blob)||!data.size||data.size>maxBytes||data.type!=='image/jpeg')throw Error('Format foto tersimpan tidak sesuai.');
+      setPhoto(data,id,turn);status.textContent='Foto profil pribadi.';
+    }catch(_){if(current(id,turn)&&version===photoVersion)status.textContent='Foto belum dapat dimuat. Periksa koneksi dan coba masuk kembali.';}
+  }
+  async function compress(file){
+    if(!file||!['image/jpeg','image/png'].includes(file.type))throw Error('Pilih foto JPG, JPEG, atau PNG.');
+    if(!file.size||file.size>20*1024*1024)throw Error('Ukuran file sumber maksimal 20 MB.');
+    const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const jpeg=signature[0]===255&&signature[1]===216&&signature[2]===255;
+    const png=[137,80,78,71,13,10,26,10].every((v,i)=>signature[i]===v);
+    if((file.type==='image/jpeg'&&!jpeg)||(file.type==='image/png'&&!png))throw Error('Isi file tidak sesuai format foto.');
+    const url=URL.createObjectURL(file),image=new Image();
+    try{
+      image.src=url;await image.decode();
+      const w=image.naturalWidth,h=image.naturalHeight;
+      if(!w||!h||w*h>50000000)throw Error('Resolusi foto terlalu besar. Pilih foto yang lebih kecil.');
+      const side=Math.min(w,h),canvas=document.createElement('canvas');
+      for(const target of [640,512,384,256,192]){
+        const size=Math.min(side,target);canvas.width=canvas.height=size;
+        const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pengolahan foto.');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
+        ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
+        for(const quality of [0.9,0.8,0.7,0.55,0.4]){
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+          if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=maxBytes)return blob;
+        }
+      }
+      throw Error('Foto belum dapat diperkecil hingga 200 KB.');
+    }finally{URL.revokeObjectURL(url);}
+  }
+  function open(){
+    if(wsNav11.busy()||!allowed(owner)||dialog)return;
+    const id=owner,turn=epoch,d=el('dialog');dialog=d;d.className='af-profile-dialog6c';d.setAttribute('aria-label','Ganti Foto Profil');
+    const title=el('h3','Ganti Foto Profil'),note=el('p','Pilih JPG atau PNG. Foto akan dipotong dari tengah, dikonversi ke JPEG dan diperkecil otomatis maksimal 200 KB. Foto asli di perangkat tetap utuh.');
+    const input=el('input');input.type='file';input.accept='image/jpeg,image/png';input.setAttribute('aria-label','Pilih foto profil');
+    const preview=el('img');preview.className='af-profile-preview6c';preview.alt='Pratinjau foto profil';preview.hidden=true;
+    const info=el('p','Foto bersifat pribadi. Hanya akun Anda yang dapat mengaksesnya.');info.setAttribute('role','status');info.setAttribute('aria-live','polite');
+    const row=el('div');row.className='af-profile-buttons6c';const cancel=el('button','Batal'),save=el('button','Simpan Foto');cancel.type=save.type='button';save.disabled=true;row.append(cancel,save);d.append(title,note,input,preview,info,row);document.body.append(d);
+    let candidate=null,previewURL=null,seq=0,saving=false,closed=false;
+    const valid=()=>!closed&&current(id,turn);
+    const resetPreview=()=>{candidate=null;preview.hidden=true;preview.removeAttribute('src');if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;save.disabled=true;};
+    function finish(){if(closed)return;closed=true;++seq;resetPreview();d.close();d.remove();if(dialog===d){dialog=null;closeDialog=null;}}
+    closeDialog=finish;cancel.onclick=()=>{if(!saving)finish();};d.addEventListener('cancel',e=>{e.preventDefault();if(!saving)finish();});
+    input.onchange=async()=>{
+      if(!valid()||saving)return;const token=++seq;resetPreview();if(!input.files[0])return;
+      info.textContent='Memproses foto di perangkat…';
+      try{
+        const blob=await compress(input.files[0]);if(!valid()||token!==seq)return;
+        candidate=blob;previewURL=URL.createObjectURL(blob);preview.src=previewURL;preview.hidden=false;save.disabled=false;
+        info.textContent='JPEG • '+(blob.size/1000).toFixed(1)+' KB. Foto profil lama tetap digunakan sampai Anda menekan Simpan Foto.';
+      }catch(e){if(valid()&&token===seq)info.textContent=e.message||'Foto tidak dapat dibaca.';}
+    };
+    save.onclick=async()=>{
+      if(!valid()||!candidate||saving||wsNav11.busy())return;
+      const blob=candidate;saving=true;save.disabled=cancel.disabled=input.disabled=true;const end=wsNav11.begin();info.textContent='Menyimpan foto privat…';
+      try{
+        await verify(id,turn);
+        if(!valid())return;
+        // Only the current user's fixed path; no deletion, public URL, DB update, or role change.
+        const {error}=await db.storage.from(bucket).upload(path(id),blob,{contentType:'image/jpeg',upsert:true,cacheControl:'0'});
+        if(!valid())return;
+        if(error)throw error;
+        ++photoVersion;setPhoto(blob,id,turn);status.textContent='Foto profil berhasil disimpan.';finish();
+      }catch(_){if(valid())info.textContent='Penyimpanan belum dapat dipastikan. Periksa koneksi atau masuk kembali sebelum mencoba ulang.';}
+      finally{saving=false;end();if(valid()){cancel.disabled=input.disabled=false;save.disabled=!candidate;}}
+    };
+    try{d.showModal();cancel.focus();}catch(_){finish();status.textContent='Browser tidak dapat membuka pemilih foto.';}
+  }
+  button.onclick=open;
+  const previousStart=start;
+  start=async function(){
+    clear();await previousStart();
+    if(!allowed(profile?.id))return;
+    owner=profile.id;const turn=epoch;paint();void load(owner,turn);
+  };
+  // Session callbacks do not make SDK calls. Clear photos and in-flight UI on logout or account switch.
+  db.auth.onAuthStateChange((event,s)=>{
+    if(event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'){sessionUser=event==='SIGNED_OUT'?null:s?.user?.id;clear();return;}
+    if(s?.user?.id){sessionUser=s.user.id;if(owner&&owner!==sessionUser)clear();}
+  });
+  new MutationObserver(()=>{if(app.hidden||ws14k7cRecovery.active)clear();else paint();}).observe(app,{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('DOMContentLoaded',paint,{once:true});
+  window.addEventListener('pagehide',clear);
+  window.addEventListener('pageshow',e=>{if(e.persisted&&allowed(profile?.id)){owner=profile.id;paint();void load(owner,epoch);}});
+  paint();
+}
+
 // WS.05C.12C.11: satu render standar aktif, termasuk seluruh pembungkus modul lama.
 {
   const showSebelumWS12C11=show,startSebelumWS12C11=start;
