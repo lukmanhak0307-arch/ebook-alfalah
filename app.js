@@ -8032,7 +8032,8 @@ async function kelolaPeriode14K4C(m){
       setPhoto(data,id,turn);status.textContent='Foto profil pribadi.';
     }catch(_){if(current(id,turn)&&version===photoVersion)status.textContent='Foto belum dapat dimuat. Periksa koneksi dan coba masuk kembali.';}
   }
-  async function compress(file){
+  // WS.13F.5A.6D.3A — editor lokal: geser, zoom, dan ekspor crop yang sama.
+  async function decodePhoto(file){
     if(!file||!['image/jpeg','image/png'].includes(file.type))throw Error('Pilih foto JPG, JPEG, atau PNG.');
     if(!file.size||file.size>20*1024*1024)throw Error('Ukuran file sumber maksimal 20 MB.');
     const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
@@ -8044,55 +8045,85 @@ async function kelolaPeriode14K4C(m){
       image.src=url;await image.decode();
       const w=image.naturalWidth,h=image.naturalHeight;
       if(!w||!h||w*h>50000000)throw Error('Resolusi foto terlalu besar. Pilih foto yang lebih kecil.');
-      const side=Math.min(w,h),canvas=document.createElement('canvas');
-      for(const target of [640,512,384,256,192]){
-        const size=Math.min(side,target);canvas.width=canvas.height=size;
-        const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pengolahan foto.');
-        ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
-        ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,size,size);
-        for(const quality of [0.9,0.8,0.7,0.55,0.4]){
-          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
-          if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=maxBytes)return blob;
-        }
+      return {image,w,h,url};
+    }catch(e){URL.revokeObjectURL(url);throw e;}
+  }
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  function cropState(source,zoom,cx,cy){
+    const side=Math.min(source.w,source.h)/zoom,half=side/2;
+    return {side,cx:clamp(cx,half,source.w-half),cy:clamp(cy,half,source.h-half)};
+  }
+  function drawCrop(canvas,source,crop,size){
+    if(canvas.width!==size||canvas.height!==size)canvas.width=canvas.height=size;
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pengolahan foto.');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.drawImage(source.image,crop.cx-crop.side/2,crop.cy-crop.side/2,crop.side,crop.side,0,0,size,size);
+  }
+  async function compress(source,crop){
+    const canvas=document.createElement('canvas');
+    for(const target of [640,512,384,256,192]){
+      const size=Math.max(1,Math.floor(Math.min(crop.side,target)));
+      drawCrop(canvas,source,crop,size);
+      for(const quality of [0.9,0.8,0.7,0.55,0.4]){
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+        if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=maxBytes)return blob;
       }
-      throw Error('Foto belum dapat diperkecil hingga 200 KB.');
-    }finally{URL.revokeObjectURL(url);}
+    }
+    throw Error('Foto belum dapat diperkecil hingga 200 KB.');
   }
   function open(){
     if(wsNav11.busy()||!allowed(owner)||dialog)return;
     const id=owner,turn=epoch,d=el('dialog');dialog=d;d.className='af-profile-dialog6c';d.setAttribute('aria-label','Ganti Foto Profil');
-    const title=el('h3','Ganti Foto Profil'),note=el('p','Pilih JPG atau PNG. Foto akan dipotong dari tengah, dikonversi ke JPEG dan diperkecil otomatis maksimal 200 KB. Foto asli di perangkat tetap utuh.');
+    const title=el('h3','Ganti Foto Profil'),note=el('p','Pilih JPG atau PNG. Geser foto dalam lingkaran agar wajah pas, lalu atur zoom. Hasil disimpan sebagai JPEG maksimal 200 KB. Foto asli tetap utuh.');
     const input=el('input');input.type='file';input.accept='image/jpeg,image/png';input.setAttribute('aria-label','Pilih foto profil');
-    const preview=el('img');preview.className='af-profile-preview6c';preview.alt='Pratinjau foto profil';preview.hidden=true;
+    const editor=el('div');editor.className='af-crop-editor6d3a';editor.hidden=true;
+    const preview=el('canvas');preview.className='af-crop-preview6d3a';preview.tabIndex=0;preview.setAttribute('aria-label','Pratinjau foto. Geser dengan sentuhan, mouse, atau tombol panah.');preview.setAttribute('role','img');
+    const hint=el('p','Geser foto di dalam lingkaran.');hint.className='af-crop-hint6d3a';
+    const zoomLabel=el('label','Zoom: '),zoomValue=el('span','100%'),zoom=el('input');zoom.type='range';zoom.min='1';zoom.max='4';zoom.step='0.05';zoom.value='1';zoom.setAttribute('aria-label','Zoom foto');zoomLabel.append(zoomValue,zoom);
+    const reset=el('button','Reset posisi');reset.type='button';reset.className='af-crop-reset6d3a';
+    editor.append(preview,hint,zoomLabel,reset);
     const info=el('p','Foto bersifat pribadi. Hanya akun Anda yang dapat mengaksesnya.');info.setAttribute('role','status');info.setAttribute('aria-live','polite');
-    const row=el('div');row.className='af-profile-buttons6c';const cancel=el('button','Batal'),save=el('button','Simpan Foto');cancel.type=save.type='button';save.disabled=true;row.append(cancel,save);d.append(title,note,input,preview,info,row);document.body.append(d);
-    let candidate=null,previewURL=null,seq=0,saving=false,closed=false;
+    const row=el('div');row.className='af-profile-buttons6c';const cancel=el('button','Batal'),save=el('button','Simpan Foto');cancel.type=save.type='button';save.disabled=true;row.append(cancel,save);d.append(title,note,input,editor,info,row);document.body.append(d);
+    let source=null,crop=null,seq=0,saving=false,closed=false,drag=null;
     const valid=()=>!closed&&current(id,turn);
-    const resetPreview=()=>{candidate=null;preview.hidden=true;preview.removeAttribute('src');if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;save.disabled=true;};
+    const editable=()=>valid()&&!saving&&!!source&&!!crop;
+    function stopDrag(){if(drag){const pointer=drag.id;drag=null;if(preview.hasPointerCapture(pointer))preview.releasePointerCapture(pointer);}}
+    function resetPreview(){stopDrag();if(source)URL.revokeObjectURL(source.url);source=null;crop=null;editor.hidden=true;zoom.value='1';zoomValue.textContent='100%';save.disabled=true;preview.width=preview.height=1;}
+    function render(cx,cy){crop=cropState(source,Number(zoom.value),cx,cy);drawCrop(preview,source,crop,320);zoomValue.textContent=Math.round(Number(zoom.value)*100)+'%';}
+    function move(dx,dy){const rect=preview.getBoundingClientRect(),width=preview.clientWidth||rect.width;if(!width)return;const scale=crop.side/width;render(crop.cx-dx*scale,crop.cy-dy*scale);}
+    preview.addEventListener('pointerdown',e=>{if(!editable()||drag||e.button!==0)return;e.preventDefault();preview.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};});
+    preview.addEventListener('pointermove',e=>{if(!editable()||!drag||drag.id!==e.pointerId)return;e.preventDefault();const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;move(dx,dy);});
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(name,e=>{if(drag?.id===e.pointerId)stopDrag();});
+    preview.addEventListener('keydown',e=>{if(!editable())return;const delta={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];if(delta){e.preventDefault();move(...delta);}});
+    zoom.oninput=()=>{if(editable()){stopDrag();render(crop.cx,crop.cy);}};
+    reset.onclick=()=>{if(editable()){stopDrag();zoom.value='1';render(source.w/2,source.h/2);}};
     function finish(){if(closed)return;closed=true;++seq;resetPreview();d.close();d.remove();if(dialog===d){dialog=null;closeDialog=null;}}
     closeDialog=finish;cancel.onclick=()=>{if(!saving)finish();};d.addEventListener('cancel',e=>{e.preventDefault();if(!saving)finish();});
     input.onchange=async()=>{
-      if(!valid()||saving)return;const token=++seq;resetPreview();if(!input.files[0])return;
-      info.textContent='Memproses foto di perangkat…';
+      if(!valid()||saving)return;const token=++seq;resetPreview();if(!input.files[0]){info.textContent='Pilih foto terlebih dahulu.';return;}
+      info.textContent='Membaca foto di perangkat…';
       try{
-        const blob=await compress(input.files[0]);if(!valid()||token!==seq)return;
-        candidate=blob;previewURL=URL.createObjectURL(blob);preview.src=previewURL;preview.hidden=false;save.disabled=false;
-        info.textContent='JPEG • '+(blob.size/1000).toFixed(1)+' KB. Foto profil lama tetap digunakan sampai Anda menekan Simpan Foto.';
-      }catch(e){if(valid()&&token===seq)info.textContent=e.message||'Foto tidak dapat dibaca.';}
+        const decoded=await decodePhoto(input.files[0]);if(!valid()||token!==seq){URL.revokeObjectURL(decoded.url);return;}
+        source=decoded;render(source.w/2,source.h/2);editor.hidden=false;save.disabled=false;
+        info.textContent='Atur posisi dan zoom. Foto profil lama tetap digunakan sampai Anda menekan Simpan Foto.';
+      }catch(e){if(valid()&&token===seq){resetPreview();info.textContent=e.message||'Foto tidak dapat dibaca.';}}
     };
     save.onclick=async()=>{
-      if(!valid()||!candidate||saving||wsNav11.busy())return;
-      const blob=candidate;saving=true;save.disabled=cancel.disabled=input.disabled=true;const end=wsNav11.begin();info.textContent='Menyimpan foto privat…';
+      if(!editable()||wsNav11.busy())return;
+      stopDrag();const selected=source,selection={...crop};saving=true;save.disabled=cancel.disabled=input.disabled=zoom.disabled=reset.disabled=true;const end=wsNav11.begin();info.textContent='Mengompresi foto…';
       try{
+        const blob=await compress(selected,selection);if(!valid())return;
+        info.textContent='Menyimpan foto privat (JPEG • '+(blob.size/1000).toFixed(1)+' KB)…';
         await verify(id,turn);
         if(!valid())return;
-        // Only the current user's fixed path; no deletion, public URL, DB update, or role change.
+        // Hanya path akun aktif; tidak mengubah tabel, role atau kebijakan Storage.
         const {error}=await db.storage.from(bucket).upload(path(id),blob,{contentType:'image/jpeg',upsert:true,cacheControl:'0'});
         if(!valid())return;
         if(error)throw error;
-        ++photoVersion;setPhoto(blob,id,turn);status.textContent='Foto profil berhasil disimpan.';finish();
-      }catch(_){if(valid())info.textContent='Penyimpanan belum dapat dipastikan. Periksa koneksi atau masuk kembali sebelum mencoba ulang.';}
-      finally{saving=false;end();if(valid()){cancel.disabled=input.disabled=false;save.disabled=!candidate;}}
+        ++photoVersion;setPhoto(blob,id,turn);status.textContent='Foto profil berhasil disimpan (JPEG • '+(blob.size/1000).toFixed(1)+' KB).';finish();
+      }catch(e){if(valid())info.textContent='Foto belum berhasil diproses atau penyimpanan belum dapat dipastikan. Periksa koneksi dan coba kembali.';}
+      finally{saving=false;end();if(valid()){cancel.disabled=input.disabled=zoom.disabled=reset.disabled=false;save.disabled=!source||!crop;}}
     };
     try{d.showModal();cancel.focus();}catch(_){finish();status.textContent='Browser tidak dapat membuka pemilih foto.';}
   }
