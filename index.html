@@ -633,6 +633,46 @@ body>header #af13Identity .af-profile-avatar6c>img.af-profile-default6c{object-f
   }
 }
 </style>
+<style id="ws13f5a6g3c-sticky-surat">
+/* WS.13F.5A.6G.3C — hanya toolbar pratinjau surat keluar yang sticky.
+   Gunakan scroll dokumen yang sama dengan header utama, tanpa scroll bersarang. */
+@media screen {
+  #app #panel:has(#content > .af-letter-preview6g3a) > #heading {
+    position:sticky;
+    top:var(--af6e-header-height,110px);
+    z-index:62;
+    margin:0;
+    padding:8px 0 10px;
+    background:var(--af13-paper,#fffdf4);
+  }
+  #app #panel:has(#content > .af-letter-preview6g3a) > #tools {
+    position:sticky;
+    top:calc(var(--af6e-header-height,110px) + var(--af6g3c-title-height,66px));
+    z-index:61;
+    padding:0 0 12px;
+    background:var(--af13-paper,#fffdf4);
+    box-shadow:0 7px 8px -8px #173f2570;
+  }
+  @media(max-width:600px) {
+    #app #panel:has(#content > .af-letter-preview6g3a) > #heading {
+      padding:6px 0 8px;
+    }
+    #app #panel:has(#content > .af-letter-preview6g3a) > #tools {
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:6px;
+      padding-bottom:8px;
+    }
+    #app #panel:has(#content > .af-letter-preview6g3a) > #tools > button {
+      min-width:0;
+      white-space:normal;
+      overflow-wrap:anywhere;
+      padding-inline:4px!important;
+    }
+  }
+}
+/* Toolbar tetap hilang dari cetakan (aturan 6G.3A), sticky tidak berlaku saat print. */
+</style>
 </head>
 
 <body>
@@ -642,7 +682,7 @@ body>header #af13Identity .af-profile-avatar6c>img.af-profile-default6c{object-f
 <div>
 <h1>EBOOK ALFALAH</h1>
 TPQ Muslimat NU Alfalah<br>
-<small>Dk Bandung Ds Kendayakan · WS.05C.12C.14K.7C · UI 13F.5A.6G.3A</small>
+<small>Dk Bandung Ds Kendayakan · WS.05C.12C.14K.7C · UI 13F.5A.6G.3C</small>
 </div>
 </header>
 
@@ -1829,6 +1869,38 @@ console.error('Service Worker gagal:',error);
   }
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(header);
   else new MutationObserver(measure).observe(header,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden']});
+  window.addEventListener('resize',measure,{passive:true});
+  window.addEventListener('pageshow',measure);
+  window.addEventListener('afterprint',measure);
+  if(document.fonts)document.fonts.ready.then(measure);
+  measure();
+})();
+</script>
+<script id="ws13f5a6g3c-title-measure">
+/* Ukur tinggi judul sebenarnya: mengikuti ukuran font/lebar HP dan laptop.
+   Tidak menambah handler klik, tidak mengubah DOM surat, dan tidak memakai polling. */
+(()=>{
+  const heading=document.getElementById('heading'),content=document.getElementById('content');
+  if(!heading||!content)return;
+  const root=document.documentElement,screen=matchMedia('screen');
+  function measure(){
+    if(!screen.matches||!content.querySelector(':scope > .af-letter-preview6g3a'))return;
+    const h=Math.ceil(heading.getBoundingClientRect().height);
+    if(h>0){
+      const value=h+'px';
+      if(root.style.getPropertyValue('--af6g3c-title-height')!==value){
+        root.style.setProperty('--af6g3c-title-height',value);
+      }
+    }
+  }
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(measure);
+    observer.observe(heading);
+  }else{
+    const observer=new MutationObserver(measure);
+    observer.observe(heading,{childList:true,subtree:true,characterData:true});
+    observer.observe(content,{childList:true});
+  }
   window.addEventListener('resize',measure,{passive:true});
   window.addEventListener('pageshow',measure);
   window.addEventListener('afterprint',measure);
