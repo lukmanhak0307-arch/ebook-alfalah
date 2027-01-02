@@ -2302,36 +2302,68 @@ async function input4J(m){
   f.scrollIntoView({block:'start'});
 }
 
-function tabel4J(headers,rows){
-
-  const t=el('table');
-  t.className='tabel4J';
-
-  const head=el('thead');
-  const tr=el('tr');
-
+// WS.FINAL.02A.5D.3F.3E.5A — koreksi kartu prestasi, tanpa INSERT baru.
+function bolehKoreksi4J(){return profile?.disetujui===true&&['admin','pengajar'].includes(profile.role);}
+function tabel4J(headers,rows,actions=null){
+  const t=el('table');t.className='tabel4J'+(headers[0]==='Tgl'?' afPrestasiRingkas':'');
+  if(actions)t.classList.add('afPrestasiAksi');
+  const head=el('thead'),tr=el('tr');
   headers.forEach(h=>tr.append(el('th',h)));
-
-  head.append(tr);
-  t.append(head);
-
+  if(actions){const th=el('th','Aksi');th.className='afPrestasiNoPrint';tr.append(th);}
+  head.append(tr);t.append(head);
   const body=el('tbody');
-
-  rows.forEach(r=>{
-    const baris=el('tr');
-    r.forEach(v=>{
-      baris.append(el('td',v??'-'));
-    });
+  rows.forEach((r,i)=>{
+    const baris=el('tr');r.forEach(v=>baris.append(el('td',v??'-')));
+    if(actions){const td=el('td');td.className='afPrestasiNoPrint';
+      const b=btn('✎',actions[i],td);b.className='afPrestasiEdit';b.title='Koreksi';b.setAttribute('aria-label','Koreksi catatan '+(i+1));b.append(el('span',' Koreksi'));baris.append(td);}
     body.append(baris);
-  });
-
-  t.append(body);
-
-  const wadah=el('div');
-  wadah.className='scroll4J';
-  wadah.append(t);
-
-  $('content').append(wadah);
+  });t.append(body);
+  const wadah=el('div');wadah.className='scroll4J';wadah.append(t);$('content').append(wadah);
+}
+async function koreksiKartu4J(m,x,id,sem){
+  if(!bolehKoreksi4J())throw Error('Akses ditolak.');
+  const owner=profile;
+  const baca=()=>query(db.from('perkembangan_pembelajaran').select('*').eq('id',x.prestasi_id).single());
+  const asli=await baca();
+  const riw=await query(db.from('riwayat_kelas_santri').select('santri_id,semester_id').eq('id',asli.riwayat_kelas_id).single());
+  if(profile!==owner||String(riw.santri_id)!==String(id)||String(riw.semester_id)!==String(sem))throw Error('Catatan tidak sesuai. Muat ulang.');
+  const quran=Number(asli.mata_pelajaran_id)===15;
+  if(!quran&&![11,12,13,14].includes(Number(asli.mata_pelajaran_id)))throw Error('Catatan bukan program Jilid atau Al-Quran.');
+  const surats=quran?(await read('daftar_surat')).filter(r=>Number(r.nomor)>=2&&Number(r.nomor)<=114).sort((a,b)=>a.nomor-b.nomor):[];
+  if(profile!==owner)throw Error('Sesi berubah.');
+  halaman4J('KOREKSI PRESTASI');
+  $('content').append(el('p',x.nama_santri+' | '+tanggalPrestasi4J(asli.tanggal)),el('p','Koreksi catatan lama, bukan input baru. Pengajar asli: '+(asli.nama_pengajar||'-')));
+  const f=el('form');f.className='form4J';
+  let halaman,hasil,surat,awal,akhir;
+  if(quran){
+    surat=pilihan4J(surats.map(r=>[r.nomor,r.nama]),'Pilih surat');surat.required=true;surat.value=String(asli.nomor_surat);
+    awal=angka4J();akhir=angka4J();awal.value=asli.ayat_awal??'';akhir.value=asli.ayat_akhir??'';
+    const batas=()=>{const r=surats.find(r=>String(r.nomor)===surat.value);if(r){awal.max=akhir.max=String(r.jumlah_ayat);}};
+    surat.onchange=batas;batas();kolom4J(f,'Surat',surat);kolom4J(f,'Ayat awal',awal);kolom4J(f,'Ayat akhir',akhir);
+  }else{
+    halaman=angka4J();halaman.value=asli.halaman??'';
+    hasil=pilihan4J([['Mengulang','Ulang'],['Lancar','Lanjut'],...(asli.hasil==='Kurang Lancar'?[['Kurang Lancar','Kurang Lancar']]:[])],'Pilih keterangan');hasil.required=true;hasil.value=asli.hasil;
+    kolom4J(f,'Halaman',halaman);kolom4J(f,'Keterangan',hasil);
+  }
+  const simpan=el('button','Simpan Koreksi');simpan.type='submit';f.append(simpan);$('content').append(f);
+  btn('Batal',()=>renderKartu4J(m,id,sem));
+  f.onsubmit=async e=>{e.preventDefault();if(wsNav11.busy()||simpan.disabled)return;
+    const end=wsNav11.begin();simpan.disabled=true;let tersimpan=false;
+    try{
+      if(profile!==owner||!bolehKoreksi4J())throw Error('Akses ditolak.');
+      if(quran&&Number(awal.value)>Number(akhir.value))throw Error('Urutan ayat tidak valid.');
+      if(!await alfalahConfirm('Simpan koreksi catatan ini? Riwayat perubahan akan tercatat.'))return;
+      if(profile!==owner)throw Error('Sesi berubah.');
+      const kini=await baca();if(JSON.stringify(kini)!==JSON.stringify(asli))throw Error('Catatan sudah berubah. Batal dan buka kembali kartu.');
+      if(profile!==owner)throw Error('Sesi berubah.');
+      if(quran)await rpc('koreksi_prestasi_quran_5d',{p_id:asli.id,p_nomor_surat:Number(surat.value),p_ayat_awal:Number(awal.value),p_ayat_akhir:Number(akhir.value)});
+      else await rpc('koreksi_perkembangan_santri',{p_id:asli.id,p_materi:asli.materi,p_hasil:hasil.value,p_halaman:Number(halaman.value),p_catatan:asli.catatan??null});
+      tersimpan=true;
+      if(profile!==owner)return;
+      await renderKartu4J(m,id,sem);msg('Koreksi berhasil disimpan.');
+    }catch(e){msg(tersimpan?'Koreksi tersimpan, tetapi kartu gagal dimuat. Buka kembali kartu; jangan simpan ulang.':e.message);}
+    finally{simpan.disabled=tersimpan;end();}
+  };
 }
 
 async function kartu4J(m){
@@ -2362,6 +2394,10 @@ async function kartu4J(m){
 
     const [id,sem]=v.id.split('|');
 
+    await renderKartu4J(m,id,sem);
+  },true);
+}
+async function renderKartu4J(m,id,sem){
     const data=await rpc(
       'laporan_prestasi_4j',{
         p_santri_id:Number(id),
@@ -2398,25 +2434,25 @@ async function kartu4J(m){
     if(quran){
 
       tabel4J(
-        ['Tanggal','Surat','Ayat','Ttd'],
+        ['Tgl','Surat','Ayat','Ttd'],
         baru.map(x=>[
           tanggalPrestasi4J(x.tanggal),
           x.materi,
           x.ayat_awal+' - '+x.ayat_akhir,
           x.nama_pengajar
-        ])
+        ]),bolehKoreksi4J()?baru.map(x=>()=>koreksiKartu4J(m,x,id,sem)):null
       );
 
     }else{
 
       tabel4J(
-        ['Tanggal','Halaman','Ket.','Ttd'],
+        ['Tgl','Hal','Ket','Ttd'],
         baru.map(x=>[
           tanggalPrestasi4J(x.tanggal),
           x.halaman,
           x.keterangan,
           x.nama_pengajar
-        ])
+        ]),bolehKoreksi4J()?baru.map(x=>()=>koreksiKartu4J(m,x,id,sem)):null
       );
     }
 
@@ -2444,7 +2480,6 @@ async function kartu4J(m){
 
     btn('Kembali',()=>show(m));
 
-  },true);
 }
 
 show=async function(m){
@@ -8300,3 +8335,16 @@ function alfalahConfirm(message,options={}){
  });
 }
 function alfalahMonthFilter(rows){const area=$('content');const key=Object.keys(rows[0]||{}).find(k=>/^(bulan|periode|bulan_tahun)$/.test(k));if(!key)return;const month=v=>{const m=String(v??'').match(/^(\d{4})-(\d{2})/);return m?m[1]+'-'+m[2]:''};const keys=[...new Set(rows.map(r=>month(r[key])).filter(Boolean))].sort().reverse();if(!keys.length)return;const label=v=>new Date(v+'-01T12:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});const select=el('select');select.setAttribute('aria-label','Bulan dan Tahun');select.append(new Option('Semua Periode',''));for(const k of keys)select.append(new Option(label(k),k));const wrap=el('label','Bulan dan Tahun');wrap.append(select);wrap.className='af-period-57';function render(){table(rows.filter(r=>!select.value||month(r[key])===select.value).map(r=>({...r,[key]:month(r[key])?label(month(r[key])):r[key]})));area.prepend(wrap);}select.onchange=render;render();}
+
+// Tata letak khusus kartu prestasi; kolom aksi tidak dicetak.
+document.head.append(el('style',`
+#content .afPrestasiRingkas{width:100%;table-layout:fixed;min-width:0!important}
+#content .afPrestasiRingkas :is(td,th){min-width:0!important;white-space:normal;overflow-wrap:anywhere;padding:5px 3px;vertical-align:middle}
+#content .afPrestasiRingkas :is(td,th):first-child{width:27%;white-space:nowrap;overflow-wrap:normal}
+#content .afPrestasiRingkas :is(td,th):nth-child(2){width:17%}
+#content .afPrestasiRingkas :is(td,th):nth-child(3){width:19%}
+#content .afPrestasiRingkas.afPrestasiAksi :is(td,th):last-child{width:15%}
+#content .afPrestasiEdit{min-width:0!important;width:auto!important;padding:5px!important;font-size:14px;white-space:nowrap}
+@media screen and (max-width:600px){#content .afPrestasiRingkas{font-size:clamp(10px,3.1vw,13px)!important}#content .afPrestasiRingkas :is(td,th){padding:5px 2px!important;font-size:inherit!important}#content .afPrestasiEdit span{display:none}#content .afPrestasiEdit{min-height:32px;font-size:14px!important}}
+@media print{#content .afPrestasiNoPrint{display:none!important}#content .afPrestasiRingkas{font-size:11pt!important}#content .afPrestasiRingkas :is(td,th){padding:6px!important}}
+`));
